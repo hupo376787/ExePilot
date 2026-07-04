@@ -1,0 +1,28 @@
+{
+  "apps": [
+    {
+      "name": "douyin",
+      "path": "D:\\Programs\\GinkgoDownloader\\GinkgoDownloader.exe",
+      "args": "",
+      "cwd": null,
+      "description": "",
+      "enabled": true
+    },
+    {
+      "name": "weibo",
+      "path": "D:\\Programs\\WeiboAlbumDownloader\\WeiboAlbumDownloader.exe",
+      "args": "",
+      "cwd": null,
+      "description": "",
+      "enabled": true
+    },
+    {
+      "name": "zhibo",
+      "path": "G:\\DouyinLiveRecorder\\DouyinLiveRecorder.exe",
+      "args": "",
+      "cwd": null,
+      "description": "",
+      "enabled": true
+    }
+  ]
+}

@@ -373,8 +373,40 @@ def read_logs(limit: int = 120) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    import sys
+    import traceback
     import uvicorn
+
+    # pythonw.exe runs without a console. In that environment stdout/stderr
+    # may be None, while Uvicorn's default logging setup expects streams.
+    # Redirect missing console streams to Windows NUL so logging can initialize.
+    _null_stream = None
+    if sys.stdout is None or sys.stderr is None:
+        _null_stream = open(os.devnull, "w", encoding="utf-8")
+        if sys.stdout is None:
+            sys.stdout = _null_stream
+        if sys.stderr is None:
+            sys.stderr = _null_stream
 
     host = os.environ.get("LAUNCHER_HOST", "0.0.0.0")
     port = int(os.environ.get("LAUNCHER_PORT", "5201"))
-    uvicorn.run("main:app", host=host, port=port, reload=False)
+    startup_log = BASE_DIR / "exepilot_startup.log"
+
+    try:
+        with startup_log.open("a", encoding="utf-8") as f:
+            f.write(f"[{datetime.now().isoformat(timespec='seconds')}] starting host={host} port={port}\n")
+
+        uvicorn.run(
+            "main:app",
+            host=host,
+            port=port,
+            reload=False,
+            use_colors=False,
+        )
+    except Exception as exc:
+        with startup_log.open("a", encoding="utf-8") as f:
+            f.write(
+                f"[{datetime.now().isoformat(timespec='seconds')}] "
+                f"startup failed: {exc!r}\n{traceback.format_exc()}\n"
+            )
+        raise

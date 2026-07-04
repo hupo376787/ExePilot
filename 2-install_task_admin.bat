@@ -4,13 +4,8 @@ cd /d "%~dp0"
 
 set "TASK_NAME=ExePilot"
 set "APP_DIR=%~dp0"
-set "PYTHONW=%APP_DIR%.venv\Scripts\pythonw.exe"
-set "MAIN=%APP_DIR%main.py"
-
-echo ========================================
-echo ExePilot Auto Start Installer
-echo ========================================
-echo.
+set "PYTHONW=%~dp0.venv\Scripts\pythonw.exe"
+set "MAIN_PY=%~dp0main.py"
 
 if not exist "%PYTHONW%" (
     echo [ERROR] Cannot find:
@@ -21,47 +16,61 @@ if not exist "%PYTHONW%" (
     exit /b 1
 )
 
-if not exist "%MAIN%" (
+if not exist "%MAIN_PY%" (
     echo [ERROR] Cannot find:
-    echo %MAIN%
+    echo %MAIN_PY%
     pause
     exit /b 1
 )
 
-rem Delete old task first, ignore error if it does not exist.
-schtasks /Delete /TN "%TASK_NAME%" /F >nul 2>&1
+echo Installing scheduled task: %TASK_NAME%
+echo.
 
-rem Use PowerShell only during installation to register a task whose action
-rem directly starts pythonw.exe. At login there is no cmd.exe window.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$action = New-ScheduledTaskAction -Execute '%PYTHONW%' -Argument ('\"%MAIN%\"') -WorkingDirectory '%APP_DIR%';" ^
-  "$trigger = New-ScheduledTaskTrigger -AtLogOn;" ^
-  "$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest;" ^
-  "Register-ScheduledTask -TaskName '%TASK_NAME%' -Action $action -Trigger $trigger -Principal $principal -Force | Out-Null"
+  "$ErrorActionPreference='Stop';" ^
+  "$taskName='%TASK_NAME%';" ^
+  "$exe='%PYTHONW%';" ^
+  "$main='%MAIN_PY%';" ^
+  "$work='%APP_DIR%';" ^
+  "$user=[System.Security.Principal.WindowsIdentity]::GetCurrent().Name;" ^
+  "$action=New-ScheduledTaskAction -Execute $exe -Argument ('\"' + $main + '\"') -WorkingDirectory $work;" ^
+  "$trigger=New-ScheduledTaskTrigger -AtLogOn -User $user;" ^
+  "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero);" ^
+  "$principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest;" ^
+  "Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue;" ^
+  "Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'ExePilot FastAPI launcher' | Out-Null;" ^
+  "Start-ScheduledTask -TaskName $taskName;" ^
+  "Start-Sleep -Seconds 3;" ^
+  "$info=Get-ScheduledTaskInfo -TaskName $taskName;" ^
+  "$task=Get-ScheduledTask -TaskName $taskName;" ^
+  "Write-Host ('Task state: ' + $task.State);" ^
+  "Write-Host ('Last result: ' + $info.LastTaskResult);"
 
 if errorlevel 1 (
     echo.
-    echo [ERROR] Failed to create scheduled task.
-    echo Please right-click this bat and choose "Run as administrator".
+    echo [ERROR] Failed to install or start scheduled task.
+    echo Please run this file as Administrator.
     pause
     exit /b 1
 )
 
 echo.
-echo [OK] Scheduled task created: %TASK_NAME%
-echo [OK] Startup program: %PYTHONW%
-echo [OK] No CMD window will be shown at login.
-echo.
-echo Starting ExePilot now...
-schtasks /Run /TN "%TASK_NAME%" >nul
+echo Checking port 5201...
+timeout /t 2 /nobreak >nul
+powershell.exe -NoProfile -Command "$c=Get-NetTCPConnection -LocalPort 5201 -State Listen -ErrorAction SilentlyContinue; if($c){Write-Host '[OK] Port 5201 is listening.' -ForegroundColor Green; exit 0}else{Write-Host '[ERROR] Port 5201 is NOT listening.' -ForegroundColor Red; exit 1}"
 
 if errorlevel 1 (
-    echo [WARN] Task was created, but could not be started immediately.
-    echo It will run automatically at the next Windows logon.
-) else (
-    echo [OK] ExePilot task started.
+    echo.
+    echo Diagnostics:
+    echo 1. Run 4-start.bat manually. If it fails, check dependencies or Python errors.
+    echo 2. Open Task Scheduler and inspect task: ExePilot
+    echo 3. Check exepilot_startup.log in this folder.
+    echo.
+    pause
+    exit /b 1
 )
 
 echo.
-echo Open: http://127.0.0.1:5201
+echo [OK] ExePilot is running without a CMD window.
+echo Local URL: http://127.0.0.1:5201
 pause

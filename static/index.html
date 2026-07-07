@@ -116,6 +116,66 @@
       </section>
     </section>
 
+    <section class="utility-grid">
+      <section class="panel glass custom-actions-panel">
+        <div class="section-title compact-title">
+          <div>
+            <h2>自定义操作</h2>
+            <p>这里放置针对本机应用的个性化快捷操作。</p>
+          </div>
+        </div>
+
+        <div class="custom-action-grid">
+          <article class="custom-action-card">
+            <div class="custom-action-head">
+              <h3>新增直播地址</h3>
+              <p>追加到 <code>G:\DouyinLiveRecorder\config\URL_config.ini</code> 文件末尾。</p>
+            </div>
+            <div class="custom-action-row">
+              <input
+                id="douyinLiveUrlInput"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="输入直播地址"
+              />
+              <button id="addDouyinLiveUrlBtn" type="button">添加地址</button>
+            </div>
+            <div class="custom-action-message" id="douyinLiveUrlMessage" aria-live="polite"></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel glass system-status-panel">
+        <div class="section-title compact-title system-title-row">
+          <div>
+            <h2>系统状态</h2>
+            <p>显示当前主机和网络信息。</p>
+          </div>
+          <button class="ghost system-refresh-btn" id="refreshSystemStatusBtn" type="button">刷新</button>
+        </div>
+
+        <div class="system-status-card">
+          <div class="system-info-row">
+            <span>计算机名</span>
+            <strong id="systemHostname">读取中...</strong>
+          </div>
+          <div class="system-info-row system-ip-row">
+            <span>IP 地址</span>
+            <div class="system-ip-list" id="systemIpList">
+              <span class="system-ip-placeholder">读取中...</span>
+            </div>
+          </div>
+          <div class="system-status-foot">
+            <span id="systemStatusText">等待读取系统状态...</span>
+          </div>
+        </div>
+
+        <button class="restart-computer-btn" id="restartComputerBtn" type="button">
+          重启电脑
+        </button>
+      </section>
+    </section>
+
     <section class="panel glass background-panel">
       <div class="section-title compact-title">
         <div>

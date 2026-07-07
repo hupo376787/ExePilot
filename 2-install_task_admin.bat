@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 set "TASK_NAME=ExePilot"
 set "APP_DIR=%~dp0"
-set "PYTHONW=%~dp0.venv\Scripts\pythonw.exe"
+set "PYTHONW=%~dp0.venv\Scripts\python.exe"
 set "MAIN_PY=%~dp0main.py"
 
 if not exist "%PYTHONW%" (

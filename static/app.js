@@ -18,6 +18,14 @@ const refreshLogBtn = $('refreshLogBtn');
 const resetFormBtn = $('resetFormBtn');
 const appList = $('appList');
 const form = $('appForm');
+const douyinLiveUrlInput = $('douyinLiveUrlInput');
+const addDouyinLiveUrlBtn = $('addDouyinLiveUrlBtn');
+const douyinLiveUrlMessage = $('douyinLiveUrlMessage');
+const refreshSystemStatusBtn = $('refreshSystemStatusBtn');
+const restartComputerBtn = $('restartComputerBtn');
+const systemHostname = $('systemHostname');
+const systemIpList = $('systemIpList');
+const systemStatusText = $('systemStatusText');
 
 const BING_BG_URL = 'https://api.dujin.org/bing/1920.php';
 const THEME_KEY = 'launcher-theme';
@@ -491,6 +499,82 @@ async function loadLogs() {
   }
 }
 
+
+async function loadSystemStatus() {
+  try {
+    const data = await api('/api/system/status');
+    systemHostname.textContent = data.hostname || '未知';
+
+    const addresses = Array.isArray(data.ip_addresses) ? data.ip_addresses : [];
+    if (addresses.length) {
+      systemIpList.innerHTML = addresses.map(item => {
+        const label = item.kind === 'tailscale' ? 'Tailscale' : (item.kind === 'primary' ? '主要' : 'IPv4');
+        return `<span class="system-ip-chip ${item.kind === 'tailscale' ? 'tailscale' : ''}">
+          <b>${escapeHtml(label)}</b>
+          <code>${escapeHtml(item.address)}</code>
+        </span>`;
+      }).join('');
+    } else {
+      systemIpList.innerHTML = '<span class="system-ip-placeholder">未检测到 IPv4 地址</span>';
+    }
+
+    systemStatusText.textContent = `最后更新：${new Date().toLocaleTimeString()}`;
+  } catch (err) {
+    systemHostname.textContent = '读取失败';
+    systemIpList.innerHTML = `<span class="system-ip-placeholder">${escapeHtml(err.message)}</span>`;
+    systemStatusText.textContent = '系统状态读取失败';
+  }
+}
+
+async function restartComputer() {
+  if (!confirm('确认重启这台电脑？\n\n确认后将在 5 秒后强制重启。')) return;
+
+  restartComputerBtn.disabled = true;
+  restartComputerBtn.textContent = '正在发送重启命令...';
+
+  try {
+    const data = await api('/api/system/restart', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    systemStatusText.textContent = data.message || '重启命令已发送。';
+    writeTerminal('已发送电脑重启命令，系统将在 5 秒后重启。');
+    restartComputerBtn.textContent = '等待重启...';
+  } catch (err) {
+    systemStatusText.textContent = `重启失败：${err.message}`;
+    writeTerminal(`电脑重启失败：${err.message}`);
+    restartComputerBtn.disabled = false;
+    restartComputerBtn.textContent = '重启电脑';
+  }
+}
+
+async function addDouyinLiveUrl() {
+  const url = douyinLiveUrlInput.value.trim();
+  if (!url) {
+    douyinLiveUrlMessage.textContent = '请输入直播地址。';
+    douyinLiveUrlInput.focus();
+    return;
+  }
+
+  addDouyinLiveUrlBtn.disabled = true;
+  douyinLiveUrlMessage.textContent = '正在写入...';
+
+  try {
+    const data = await api('/api/custom/douyin-live-url', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    });
+    douyinLiveUrlMessage.textContent = '已追加到 URL_config.ini。';
+    douyinLiveUrlInput.value = '';
+    writeTerminal(`已新增直播地址：${data.value}`);
+  } catch (err) {
+    douyinLiveUrlMessage.textContent = `写入失败：${err.message}`;
+    writeTerminal(`新增直播地址失败：${err.message}`);
+  } finally {
+    addDouyinLiveUrlBtn.disabled = false;
+  }
+}
+
 applyTheme(getSavedTheme());
 applyBackgroundFromStorage();
 
@@ -516,6 +600,14 @@ reloadBtn.addEventListener('click', loadApps);
 refreshLogBtn.addEventListener('click', loadLogs);
 resetFormBtn.addEventListener('click', resetForm);
 form.addEventListener('submit', saveApp);
+addDouyinLiveUrlBtn.addEventListener('click', addDouyinLiveUrl);
+douyinLiveUrlInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') addDouyinLiveUrl();
+});
+refreshSystemStatusBtn.addEventListener('click', loadSystemStatus);
+restartComputerBtn.addEventListener('click', restartComputer);
 
 loadHealth();
 loadApps();
+loadSystemStatus();
+setInterval(loadSystemStatus, 5000);

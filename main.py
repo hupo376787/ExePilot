@@ -5,6 +5,8 @@ import json
 import os
 import re
 import shlex
+import socket
+import ipaddress
 import subprocess
 import threading
 from datetime import datetime
@@ -20,11 +22,13 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 CONFIG_PATH = Path(os.environ.get("LAUNCHER_CONFIG", str(BASE_DIR / "apps.json")))
 LOG_PATH = Path(os.environ.get("LAUNCHER_LOG", str(BASE_DIR / "launch.log")))
+DOUYIN_URL_CONFIG_PATH = Path(r"G:\DouyinLiveRecorder\config\URL_config.ini")
 
 NAME_MAX_LENGTH = 80
 INVALID_NAME_CHARS = {"/", "\\", "\x00"}
 
 _config_lock = threading.RLock()
+_custom_action_lock = threading.RLock()
 
 app = FastAPI(title="Win Remote Launcher", version="1.0.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -45,6 +49,10 @@ class LaunchRequest(BaseModel):
 
 class CommandRequest(BaseModel):
     command: str = Field(..., min_length=1)
+
+
+class AddLiveUrlRequest(BaseModel):
+    url: str = Field(..., min_length=1)
 
 
 def _model_dump(model: BaseModel) -> dict[str, Any]:
@@ -267,6 +275,47 @@ $pids -join ','
     }
 
 
+def _get_system_ipv4_addresses() -> list[dict[str, str]]:
+    addresses: set[str] = set()
+    hostname = socket.gethostname()
+
+    try:
+        for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
+            address = info[4][0]
+            if address and not address.startswith("127."):
+                addresses.add(address)
+    except OSError:
+        pass
+
+    primary_ip: Optional[str] = None
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            primary_ip = sock.getsockname()[0]
+            if primary_ip and not primary_ip.startswith("127."):
+                addresses.add(primary_ip)
+    except OSError:
+        pass
+
+    tailscale_network = ipaddress.ip_network("100.64.0.0/10")
+    result: list[dict[str, str]] = []
+
+    for address in sorted(addresses, key=lambda value: tuple(int(x) for x in value.split('.'))):
+        kind = "ipv4"
+        try:
+            if ipaddress.ip_address(address) in tailscale_network:
+                kind = "tailscale"
+            elif address == primary_ip:
+                kind = "primary"
+        except ValueError:
+            pass
+
+        result.append({"address": address, "kind": kind})
+
+    return result
+
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
@@ -279,6 +328,51 @@ def health() -> dict[str, Any]:
         "config": str(CONFIG_PATH),
         "log": str(LOG_PATH),
         "time": datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+@app.get("/api/system/status")
+def system_status() -> dict[str, Any]:
+    return {
+        "ok": True,
+        "hostname": socket.gethostname(),
+        "ip_addresses": _get_system_ipv4_addresses(),
+        "time": datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+@app.post("/api/system/restart")
+def restart_system() -> dict[str, Any]:
+    if os.name != "nt":
+        raise HTTPException(status_code=400, detail="重启电脑功能目前仅支持 Windows。")
+
+    try:
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        subprocess.Popen(
+            [
+                "shutdown.exe",
+                "/r",
+                "/t",
+                "5",
+                "/f",
+                "/c",
+                "ExePilot remote restart",
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            creationflags=creationflags,
+        )
+    except OSError as exc:
+        _log(f"SYSTEM_RESTART_FAILED error={exc}")
+        raise HTTPException(status_code=500, detail=f"发送重启命令失败：{exc}") from exc
+
+    _log("SYSTEM_RESTART_REQUESTED delay=5s")
+    return {
+        "ok": True,
+        "message": "重启命令已发送，电脑将在 5 秒后重启。",
+        "delay_seconds": 5,
     }
 
 
@@ -360,6 +454,47 @@ def launch_by_command(req: CommandRequest) -> dict[str, Any]:
     item = _find_app(name)
     # 命令行里没写参数时，使用配置里的默认参数；写了参数时，以命令行参数为准。
     return _launch_config(item, args_override=args_text if len(parts) > 1 else None)
+
+
+@app.post("/api/custom/douyin-live-url")
+def add_douyin_live_url(req: AddLiveUrlRequest) -> dict[str, Any]:
+    value = req.url.strip()
+    if not value:
+        raise HTTPException(status_code=400, detail="直播地址不能为空。")
+
+    if not DOUYIN_URL_CONFIG_PATH.exists() or not DOUYIN_URL_CONFIG_PATH.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail=f"配置文件不存在：{DOUYIN_URL_CONFIG_PATH}",
+        )
+
+    try:
+        with _custom_action_lock:
+            needs_newline = DOUYIN_URL_CONFIG_PATH.stat().st_size > 0
+            if needs_newline:
+                with DOUYIN_URL_CONFIG_PATH.open("rb") as f:
+                    f.seek(-1, os.SEEK_END)
+                    last_byte = f.read(1)
+                needs_newline = last_byte not in (b"\n", b"\r")
+
+            with DOUYIN_URL_CONFIG_PATH.open("ab") as f:
+                if needs_newline:
+                    f.write(b"\r\n")
+                f.write(value.encode("utf-8"))
+                f.write(b"\r\n")
+
+        _log(f"CUSTOM_ADD_DOUYIN_URL path={str(DOUYIN_URL_CONFIG_PATH)!r} url={value!r}")
+        return {
+            "ok": True,
+            "path": str(DOUYIN_URL_CONFIG_PATH),
+            "value": value,
+        }
+    except OSError as exc:
+        _log(
+            f"CUSTOM_ADD_DOUYIN_URL_FAILED path={str(DOUYIN_URL_CONFIG_PATH)!r} "
+            f"url={value!r} error={exc}"
+        )
+        raise HTTPException(status_code=500, detail=f"写入失败：{exc}") from exc
 
 
 @app.get("/api/logs")

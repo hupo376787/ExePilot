@@ -7,7 +7,7 @@
     <link rel="icon"
           href="/static/ExePilot.ico?v=1"
           type="image/x-icon" />
-    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="/static/styles.css?v=20260710-1" />
 </head>
 <body data-theme="dark" data-bg="default">
   <div class="bg-orb orb-1"></div>
@@ -151,7 +151,10 @@
             <h2>系统状态</h2>
             <p>显示当前主机和网络信息。</p>
           </div>
-          <button class="ghost system-refresh-btn" id="refreshSystemStatusBtn" type="button">刷新</button>
+          <div class="system-title-actions">
+            <button class="restart-computer-btn" id="restartComputerBtn" type="button">重启电脑</button>
+            <button class="ghost system-refresh-btn" id="refreshSystemStatusBtn" type="button">刷新</button>
+          </div>
         </div>
 
         <div class="system-status-card">
@@ -170,9 +173,61 @@
           </div>
         </div>
 
-        <button class="restart-computer-btn" id="restartComputerBtn" type="button">
-          重启电脑
-        </button>
+      </section>
+
+      <section class="panel glass screen-monitor-panel">
+        <div class="section-title compact-title screen-monitor-title">
+          <div>
+            <h2>实时屏幕</h2>
+            <p>支持鼠标控制与键盘输入；全屏时控制栏默认隐藏，可按需显示。</p>
+          </div>
+          <div class="screen-title-actions">
+            <label class="screen-interval-control" for="screenshotIntervalInput">
+              <span>刷新间隔</span>
+              <input id="screenshotIntervalInput" type="number" min="100" max="60000" step="100" inputmode="numeric" value="1000" />
+              <span>ms</span>
+            </label>
+            <button class="ghost" id="fullscreenScreenBtn" type="button">全屏</button>
+            <button class="ghost" id="toggleScreenControlsBtn" type="button" aria-pressed="true">隐藏控制栏</button>
+            <button class="ghost" id="refreshScreenshotBtn" type="button">刷新截图</button>
+          </div>
+        </div>
+
+        <div class="screen-monitor-frame">
+          <img id="serverScreenshot" alt="服务器屏幕截图" draggable="false" />
+          <div class="screen-monitor-placeholder" id="screenMonitorPlaceholder">正在读取屏幕截图...</div>
+        </div>
+
+        <div class="screen-control-panel">
+          <div class="screen-control-hint">
+            <strong>远程控制</strong>
+            <span>点击远程文本框后，手机自动唤起输入法；电脑全屏时可直接键入。</span>
+          </div>
+          <div class="screen-control-row">
+            <input
+              id="remoteTextInput"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="输入要发送到当前活动窗口的文本"
+            />
+            <button id="sendRemoteTextBtn" type="button">发送文本</button>
+            <button class="ghost" id="sendEnterBtn" type="button">Enter</button>
+            <button class="ghost" id="sendEscBtn" type="button">Esc</button>
+          </div>
+          <div class="screen-control-status" id="remoteControlStatus" aria-live="polite">等待远程操作...</div>
+        </div>
+
+        <textarea
+          id="mobileRemoteKeyboardInput"
+          class="mobile-remote-keyboard-input"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          enterkeyhint="enter"
+          aria-label="远程键盘输入"
+        ></textarea>
+
+        <div class="screen-monitor-status" id="screenMonitorStatus">等待首次刷新...</div>
       </section>
     </section>
 
@@ -195,6 +250,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20260710-1"></script>
 </body>
 </html>

@@ -387,9 +387,16 @@ p {
 
 .grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(360px, 0.95fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
     margin-top: 20px;
+    align-items: stretch;
+}
+
+.grid > .panel {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
 }
 
 .panel {
@@ -1003,19 +1010,26 @@ button.stop {
 /* 自定义操作与系统状态区域 */
 .utility-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.55fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
     margin-top: 20px;
     align-items: stretch;
 }
 
+.utility-grid > .panel {
+    margin: 0;
+    min-width: 0;
+}
+
 .custom-actions-panel {
-    margin-top: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
 }
 
 .custom-action-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: 16px;
 }
 
@@ -1061,27 +1075,37 @@ button.stop {
     line-height: 1.5;
 }
 
-@media (max-width: 620px) {
-    .custom-actions-panel {
+#douyinLiveUrlInput {
+    margin: 12px 0;
+}
+
+@media (max-width: 760px) {
+    .utility-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
         margin-top: 16px;
     }
 
+    .utility-grid > .panel,
+    .custom-actions-panel,
+    .system-status-panel {
+        margin: 0;
+    }
+}
+
+@media (max-width: 620px) {
     .custom-action-grid {
         grid-template-columns: 1fr;
     }
 
     .custom-action-row {
         grid-template-columns: 1fr;
+        row-gap: 14px;
     }
 
-    
     #douyinLiveUrlInput {
         margin: 6px 0;
     }
-}
-
-#douyinLiveUrlInput {
-  margin: 12px 0;
 }
 
 /* 系统状态区域 */
@@ -1093,6 +1117,13 @@ button.stop {
 
 .system-title-row {
     align-items: flex-start;
+}
+
+.system-title-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 0 0 auto;
 }
 
 .system-refresh-btn {
@@ -1178,20 +1209,25 @@ button.stop {
 }
 
 .restart-computer-btn {
-    width: 100%;
-    margin-top: 14px;
+    width: auto;
+    margin: 0;
+    flex: 0 0 auto;
     background: linear-gradient(135deg, #dc2626, #f97316);
 }
 
-@media (max-width: 980px) {
-    .utility-grid {
-        grid-template-columns: 1fr;
-        gap: 16px;
-        margin-top: 16px;
-    }
-}
-
 @media (max-width: 620px) {
+    .system-title-row {
+        gap: 12px;
+    }
+
+    .system-title-actions {
+        gap: 10px;
+    }
+
+    .system-title-actions button {
+        white-space: nowrap;
+    }
+
     .system-info-row {
         grid-template-columns: 1fr;
         gap: 6px;
@@ -1200,5 +1236,477 @@ button.stop {
     .system-status-card {
         padding: 14px;
         border-radius: 18px;
+    }
+}
+
+
+/* 实时屏幕区域：桌面端跨越 utility-grid 的两列，移动端回到单列。 */
+.screen-monitor-panel {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.screen-monitor-title {
+    align-items: flex-start;
+}
+
+.screen-monitor-frame {
+    position: relative;
+    width: 100%;
+    min-height: 320px;
+    overflow: hidden;
+    border-radius: 22px;
+    border: 1px solid var(--line);
+    background: var(--panel-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#serverScreenshot {
+    display: none;
+    width: 100%;
+    height: auto;
+    max-height: 78vh;
+    object-fit: contain;
+    background: #000;
+}
+
+#serverScreenshot.loaded {
+    display: block;
+}
+
+.screen-monitor-placeholder {
+    padding: 42px 20px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.6;
+}
+
+.screen-monitor-status {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: right;
+}
+
+@media (max-width: 760px) {
+    .screen-monitor-panel {
+        grid-column: auto;
+    }
+
+    .screen-monitor-frame {
+        min-height: 190px;
+        border-radius: 18px;
+    }
+
+    #serverScreenshot {
+        max-height: none;
+    }
+}
+
+/* 实时屏幕远程控制 */
+#serverScreenshot.loaded {
+    cursor: crosshair;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    touch-action: manipulation;
+}
+
+.screen-control-panel {
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--panel-strong);
+}
+
+.screen-control-hint {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.screen-control-hint strong {
+    color: var(--text);
+    font-size: 14px;
+}
+
+.screen-control-hint span {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.screen-control-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 116px 82px 82px;
+    gap: 10px;
+    align-items: center;
+}
+
+.screen-control-row input,
+.screen-control-row button {
+    min-width: 0;
+    width: 100%;
+}
+
+.screen-control-status {
+    min-height: 20px;
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.screen-control-status.error {
+    color: #ef4444;
+}
+
+@media (max-width: 760px) {
+    .screen-control-panel {
+        padding: 12px;
+        border-radius: 16px;
+    }
+
+    .screen-control-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #remoteTextInput,
+    #sendRemoteTextBtn {
+        grid-column: 1 / -1;
+    }
+}
+
+.screen-title-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    flex: 0 0 auto;
+}
+
+.screen-interval-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--field);
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.screen-interval-control input {
+    width: 92px;
+    min-width: 0;
+    height: 30px;
+    padding: 4px 8px;
+    border-radius: 9px;
+    text-align: center;
+}
+
+@media (max-width: 760px) {
+    .screen-monitor-title {
+        gap: 14px;
+    }
+
+    .screen-title-actions {
+        width: 100%;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .screen-interval-control {
+        flex: 1 1 auto;
+    }
+
+    .screen-interval-control input {
+        width: 84px;
+    }
+}
+
+/* 2026-07-09: remote input + mobile layout fixes */
+.screen-interval-control {
+    display: grid;
+    grid-template-columns: auto 92px auto;
+    align-items: center;
+    column-gap: 8px;
+}
+
+.screen-interval-control > span {
+    display: flex;
+    align-items: center;
+    height: 30px;
+    margin: 0;
+    line-height: 1;
+}
+
+.screen-interval-control input {
+    box-sizing: border-box;
+    width: 92px;
+    height: 30px;
+    margin: 0;
+    padding: 4px 8px;
+    line-height: 20px;
+    vertical-align: middle;
+}
+
+@media (max-width: 760px) {
+    .screen-interval-control {
+        grid-template-columns: auto 84px auto;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .screen-interval-control input {
+        width: 84px;
+        max-width: 100%;
+    }
+
+    .custom-actions-panel,
+    .custom-action-grid,
+    .custom-action-card,
+    .custom-action-row {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    .custom-action-card {
+        overflow: hidden;
+    }
+
+    .custom-action-head,
+    .custom-action-head p,
+    .custom-action-head code {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        white-space: normal;
+    }
+
+    .custom-action-row > * {
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    #douyinLiveUrlInput {
+        width: 100%;
+    }
+}
+
+@media (max-width: 420px) {
+    .screen-title-actions {
+        align-items: stretch;
+        flex-wrap: wrap;
+    }
+
+    .screen-interval-control {
+        width: 100%;
+        grid-template-columns: 1fr 88px auto;
+    }
+
+    #refreshScreenshotBtn {
+        width: 100%;
+    }
+}
+
+
+/* 实时屏幕全屏远程控制 */
+.screen-monitor-panel:fullscreen,
+.screen-monitor-panel:-webkit-full-screen,
+.screen-monitor-panel.pseudo-fullscreen {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 14px;
+    border-radius: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+    background: rgba(8, 12, 28, 0.96);
+}
+
+.screen-monitor-panel:fullscreen::backdrop {
+    background: #000;
+}
+
+.screen-monitor-panel.pseudo-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+}
+
+body.screen-pseudo-fullscreen {
+    overflow: hidden;
+}
+
+.screen-monitor-panel:fullscreen .screen-monitor-title,
+.screen-monitor-panel:-webkit-full-screen .screen-monitor-title,
+.screen-monitor-panel.pseudo-fullscreen .screen-monitor-title {
+    flex: 0 0 auto;
+}
+
+.screen-monitor-panel:fullscreen .screen-monitor-frame,
+.screen-monitor-panel:-webkit-full-screen .screen-monitor-frame,
+.screen-monitor-panel.pseudo-fullscreen .screen-monitor-frame {
+    flex: 1 1 auto;
+    min-height: 220px;
+    height: auto;
+    background: #000;
+}
+
+.screen-monitor-panel:fullscreen #serverScreenshot,
+.screen-monitor-panel:-webkit-full-screen #serverScreenshot,
+.screen-monitor-panel.pseudo-fullscreen #serverScreenshot {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    object-fit: contain;
+}
+
+.screen-monitor-panel:fullscreen .screen-control-panel,
+.screen-monitor-panel:-webkit-full-screen .screen-control-panel,
+.screen-monitor-panel.pseudo-fullscreen .screen-control-panel,
+.screen-monitor-panel:fullscreen .screen-monitor-status,
+.screen-monitor-panel:-webkit-full-screen .screen-monitor-status,
+.screen-monitor-panel.pseudo-fullscreen .screen-monitor-status {
+    flex: 0 0 auto;
+}
+
+@media (max-width: 760px) {
+    .screen-monitor-panel:fullscreen,
+    .screen-monitor-panel:-webkit-full-screen,
+    .screen-monitor-panel.pseudo-fullscreen {
+        padding: 8px;
+    }
+
+    .screen-monitor-panel:fullscreen .screen-monitor-title,
+    .screen-monitor-panel:-webkit-full-screen .screen-monitor-title,
+    .screen-monitor-panel.pseudo-fullscreen .screen-monitor-title {
+        gap: 8px;
+    }
+
+    .screen-monitor-panel:fullscreen .screen-monitor-title > div:first-child p,
+    .screen-monitor-panel:-webkit-full-screen .screen-monitor-title > div:first-child p,
+    .screen-monitor-panel.pseudo-fullscreen .screen-monitor-title > div:first-child p {
+        display: none;
+    }
+
+    .screen-monitor-panel:fullscreen .screen-monitor-frame,
+    .screen-monitor-panel:-webkit-full-screen .screen-monitor-frame,
+    .screen-monitor-panel.pseudo-fullscreen .screen-monitor-frame {
+        min-height: 180px;
+    }
+
+    .screen-monitor-panel:fullscreen .screen-control-panel,
+    .screen-monitor-panel:-webkit-full-screen .screen-control-panel,
+    .screen-monitor-panel.pseudo-fullscreen .screen-control-panel {
+        margin-top: 8px;
+        padding: 8px;
+    }
+
+    .screen-monitor-panel:fullscreen .screen-control-hint,
+    .screen-monitor-panel:-webkit-full-screen .screen-control-hint,
+    .screen-monitor-panel.pseudo-fullscreen .screen-control-hint {
+        margin-bottom: 8px;
+    }
+}
+
+/* 2026-07-10: fullscreen control-bar toggle + mobile remote keyboard */
+.screen-monitor-panel.screen-controls-hidden .screen-control-panel {
+    display: none;
+}
+
+#toggleScreenControlsBtn {
+    white-space: nowrap;
+}
+
+.mobile-remote-keyboard-input {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    min-width: 1px;
+    height: 1px;
+    min-height: 1px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    outline: 0;
+    opacity: 0.01;
+    pointer-events: none;
+    resize: none;
+    overflow: hidden;
+    font-size: 16px;
+    line-height: 1;
+    z-index: 2147483647;
+}
+
+.screen-monitor-panel.remote-text-target-active #serverScreenshot.loaded {
+    cursor: text;
+}
+
+@media (max-width: 760px) {
+    .screen-monitor-panel:fullscreen .screen-title-actions,
+    .screen-monitor-panel:-webkit-full-screen .screen-title-actions,
+    .screen-monitor-panel.pseudo-fullscreen .screen-title-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto auto;
+        align-items: center;
+        width: 100%;
+        gap: 8px;
+    }
+
+    .screen-monitor-panel:fullscreen .screen-interval-control,
+    .screen-monitor-panel:-webkit-full-screen .screen-interval-control,
+    .screen-monitor-panel.pseudo-fullscreen .screen-interval-control {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 560px) {
+    .screen-monitor-panel:fullscreen .screen-title-actions,
+    .screen-monitor-panel:-webkit-full-screen .screen-title-actions,
+    .screen-monitor-panel.pseudo-fullscreen .screen-title-actions {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .screen-monitor-panel:fullscreen .screen-interval-control,
+    .screen-monitor-panel:-webkit-full-screen .screen-interval-control,
+    .screen-monitor-panel.pseudo-fullscreen .screen-interval-control {
+        grid-column: 1 / -1;
+    }
+
+    .screen-monitor-panel:fullscreen #fullscreenScreenBtn,
+    .screen-monitor-panel:fullscreen #toggleScreenControlsBtn,
+    .screen-monitor-panel:fullscreen #refreshScreenshotBtn,
+    .screen-monitor-panel:-webkit-full-screen #fullscreenScreenBtn,
+    .screen-monitor-panel:-webkit-full-screen #toggleScreenControlsBtn,
+    .screen-monitor-panel:-webkit-full-screen #refreshScreenshotBtn,
+    .screen-monitor-panel.pseudo-fullscreen #fullscreenScreenBtn,
+    .screen-monitor-panel.pseudo-fullscreen #toggleScreenControlsBtn,
+    .screen-monitor-panel.pseudo-fullscreen #refreshScreenshotBtn {
+        width: 100%;
+        min-width: 0;
+        padding-left: 8px;
+        padding-right: 8px;
     }
 }

@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import base64
+import io
+import ctypes
+import getpass
+import time
 import json
 import os
 import re
@@ -13,10 +17,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
+from ctypes import wintypes
+
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from PIL import Image, ImageGrab
+
+try:
+    from mss import mss as mss_factory
+except Exception:
+    mss_factory = None
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -29,6 +41,8 @@ INVALID_NAME_CHARS = {"/", "\\", "\x00"}
 
 _config_lock = threading.RLock()
 _custom_action_lock = threading.RLock()
+_screenshot_lock = threading.RLock()
+_screen_input_lock = threading.RLock()
 
 app = FastAPI(title="Win Remote Launcher", version="1.0.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -53,6 +67,21 @@ class CommandRequest(BaseModel):
 
 class AddLiveUrlRequest(BaseModel):
     url: str = Field(..., min_length=1)
+
+
+class ScreenPointerRequest(BaseModel):
+    x: float
+    y: float
+    action: str
+    delta: int = 0
+
+
+class ScreenTextRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+class ScreenKeyRequest(BaseModel):
+    key: str = Field(..., min_length=1, max_length=20)
 
 
 def _model_dump(model: BaseModel) -> dict[str, Any]:
@@ -146,6 +175,77 @@ def _log(message: str) -> None:
         f.write(line)
 
 
+
+def _get_process_session_id(pid: int) -> Optional[int]:
+    """Return the Windows session id for a process, or None when unavailable."""
+    if os.name != "nt":
+        return None
+    session_id = wintypes.DWORD()
+    ok = ctypes.windll.kernel32.ProcessIdToSessionId(
+        wintypes.DWORD(pid), ctypes.byref(session_id)
+    )
+    return int(session_id.value) if ok else None
+
+
+def _shell_execute_windows(exe: Path, args: list[str], cwd: str) -> int:
+    """Launch a Windows GUI application through ShellExecuteEx and return its PID.
+
+    This behaves more like launching the application from Explorer than a console-style
+    subprocess launch, while still keeping the executable path restricted to apps.json.
+    """
+    SEE_MASK_NOCLOSEPROCESS = 0x00000040
+    SW_SHOWNORMAL = 1
+
+    class SHELLEXECUTEINFOW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("fMask", wintypes.ULONG),
+            ("hwnd", wintypes.HWND),
+            ("lpVerb", wintypes.LPCWSTR),
+            ("lpFile", wintypes.LPCWSTR),
+            ("lpParameters", wintypes.LPCWSTR),
+            ("lpDirectory", wintypes.LPCWSTR),
+            ("nShow", ctypes.c_int),
+            ("hInstApp", wintypes.HINSTANCE),
+            ("lpIDList", wintypes.LPVOID),
+            ("lpClass", wintypes.LPCWSTR),
+            ("hkeyClass", wintypes.HKEY),
+            ("dwHotKey", wintypes.DWORD),
+            ("hIconOrMonitor", wintypes.HANDLE),
+            ("hProcess", wintypes.HANDLE),
+        ]
+
+    params = subprocess.list2cmdline(args) if args else None
+    info = SHELLEXECUTEINFOW()
+    info.cbSize = ctypes.sizeof(SHELLEXECUTEINFOW)
+    info.fMask = SEE_MASK_NOCLOSEPROCESS
+    info.lpVerb = "open"
+    info.lpFile = str(exe)
+    info.lpParameters = params
+    info.lpDirectory = cwd
+    info.nShow = SW_SHOWNORMAL
+
+    shell_execute_ex = ctypes.windll.shell32.ShellExecuteExW
+    shell_execute_ex.argtypes = [ctypes.POINTER(SHELLEXECUTEINFOW)]
+    shell_execute_ex.restype = wintypes.BOOL
+
+    if not shell_execute_ex(ctypes.byref(info)):
+        error_code = ctypes.get_last_error()
+        raise OSError(error_code, f"ShellExecuteExW failed, WinError={error_code}")
+
+    if not info.hProcess:
+        raise OSError("ShellExecuteExW succeeded but returned no process handle")
+
+    try:
+        pid = int(ctypes.windll.kernel32.GetProcessId(info.hProcess))
+    finally:
+        ctypes.windll.kernel32.CloseHandle(info.hProcess)
+
+    if pid <= 0:
+        raise OSError("Unable to obtain process id after ShellExecuteExW")
+    return pid
+
+
 def _launch_config(item: dict[str, Any], args_override: Optional[str] = None) -> dict[str, Any]:
     name = str(item.get("name", "")).strip()
     if not item.get("enabled", True):
@@ -169,30 +269,42 @@ def _launch_config(item: dict[str, Any], args_override: Optional[str] = None) ->
 
     args_text = item.get("args", "") if args_override is None else args_override
     args = _split_args(args_text)
-    cmd = [str(exe), *args]
 
     try:
-        creationflags = 0
         if os.name == "nt":
-            creationflags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        proc = subprocess.Popen(
-            cmd,
-            cwd=cwd,
-            shell=False,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            close_fds=True,
-            creationflags=creationflags,
-        )
+            pid = _shell_execute_windows(exe, args, cwd)
+        else:
+            proc = subprocess.Popen(
+                [str(exe), *args],
+                cwd=cwd,
+                shell=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+            pid = proc.pid
     except OSError as exc:
-        _log(f"FAILED name={name!r} exe={str(exe)!r} args={args!r} error={exc}")
+        _log(
+            f"FAILED name={name!r} exe={str(exe)!r} args={args!r} "
+            f"server_pid={os.getpid()} server_session={_get_process_session_id(os.getpid())!r} "
+            f"error={exc!r}"
+        )
         raise HTTPException(status_code=500, detail=f"启动失败：{exc}") from exc
 
-    _log(f"OK pid={proc.pid} name={name!r} exe={str(exe)!r} args={args!r} cwd={cwd!r}")
+    child_session = _get_process_session_id(pid)
+    server_session = _get_process_session_id(os.getpid())
+    _log(
+        f"OK pid={pid} child_session={child_session!r} server_pid={os.getpid()} "
+        f"server_session={server_session!r} user={getpass.getuser()!r} "
+        f"name={name!r} exe={str(exe)!r} args={args!r} cwd={cwd!r}"
+    )
+
     return {
         "ok": True,
-        "pid": proc.pid,
+        "pid": pid,
+        "session_id": child_session,
+        "server_session_id": server_session,
         "name": name,
         "exe": str(exe),
         "cwd": cwd,
@@ -316,6 +428,315 @@ def _get_system_ipv4_addresses() -> list[dict[str, str]]:
 
 
 
+
+def _get_virtual_screen_bounds() -> tuple[int, int, int, int]:
+    """Return the Windows virtual-desktop rectangle as left, top, width, height."""
+    if os.name != "nt":
+        raise RuntimeError("远程桌面控制目前仅支持 Windows。")
+
+    user32 = ctypes.windll.user32
+    left = int(user32.GetSystemMetrics(76))   # SM_XVIRTUALSCREEN
+    top = int(user32.GetSystemMetrics(77))    # SM_YVIRTUALSCREEN
+    width = int(user32.GetSystemMetrics(78))  # SM_CXVIRTUALSCREEN
+    height = int(user32.GetSystemMetrics(79)) # SM_CYVIRTUALSCREEN
+
+    if width <= 0 or height <= 0:
+        width = int(user32.GetSystemMetrics(0))
+        height = int(user32.GetSystemMetrics(1))
+        left = 0
+        top = 0
+
+    if width <= 0 or height <= 0:
+        raise RuntimeError("无法获取屏幕尺寸。")
+
+    return left, top, width, height
+
+
+def _normalized_to_screen(x: float, y: float) -> tuple[int, int]:
+    if not 0.0 <= x <= 1.0 or not 0.0 <= y <= 1.0:
+        raise ValueError("坐标必须位于 0 到 1 之间。")
+
+    left, top, width, height = _get_virtual_screen_bounds()
+    screen_x = left + round(x * max(0, width - 1))
+    screen_y = top + round(y * max(0, height - 1))
+    return screen_x, screen_y
+
+
+# Windows SendInput definitions. All remote mouse and keyboard injection goes through this API.
+ULONG_PTR = ctypes.c_size_t
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wintypes.LONG),
+        ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [
+        ("uMsg", wintypes.DWORD),
+        ("wParamL", wintypes.WORD),
+        ("wParamH", wintypes.WORD),
+    ]
+
+
+class INPUTUNION(ctypes.Union):
+    _fields_ = [
+        ("mi", MOUSEINPUT),
+        ("ki", KEYBDINPUT),
+        ("hi", HARDWAREINPUT),
+    ]
+
+
+class INPUT(ctypes.Structure):
+    _anonymous_ = ("u",)
+    _fields_ = [("type", wintypes.DWORD), ("u", INPUTUNION)]
+
+
+INPUT_MOUSE = 0
+INPUT_KEYBOARD = 1
+MOUSEEVENTF_MOVE = 0x0001
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_VIRTUALDESK = 0x4000
+MOUSEEVENTF_ABSOLUTE = 0x8000
+KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
+
+
+if os.name == "nt":
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _user32.SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+    _user32.SendInput.restype = wintypes.UINT
+else:
+    _user32 = None
+
+
+def _send_inputs(inputs: list[INPUT]) -> None:
+    """Send input events in small batches and report meaningful errors."""
+    if os.name != "nt" or _user32 is None:
+        raise RuntimeError("远程输入目前仅支持 Windows。")
+    if not inputs:
+        return
+
+    # Small batches are more reliable for long Unicode text payloads.
+    batch_size = 128
+    for offset in range(0, len(inputs), batch_size):
+        batch = inputs[offset:offset + batch_size]
+        array_type = INPUT * len(batch)
+        input_array = array_type(*batch)
+
+        ctypes.set_last_error(0)
+        sent = int(_user32.SendInput(len(batch), input_array, ctypes.sizeof(INPUT)))
+        if sent != len(batch):
+            error_code = ctypes.get_last_error()
+            if error_code:
+                raise ctypes.WinError(error_code)
+            raise RuntimeError(
+                f"SendInput 只发送了 {sent}/{len(batch)} 个输入事件；"
+                "可能是输入桌面不可用或目标窗口权限高于 ExePilot。"
+            )
+
+
+def _mouse_input(flags: int, dx: int = 0, dy: int = 0, data: int = 0) -> INPUT:
+    item = INPUT()
+    item.type = INPUT_MOUSE
+    item.mi = MOUSEINPUT(
+        dx,
+        dy,
+        ctypes.c_uint32(data & 0xFFFFFFFF).value,
+        flags,
+        0,
+        0,
+    )
+    return item
+
+
+def _keyboard_input(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
+    item = INPUT()
+    item.type = INPUT_KEYBOARD
+    item.ki = KEYBDINPUT(vk, scan, flags, 0, 0)
+    return item
+
+
+def _screen_to_sendinput_absolute(screen_x: int, screen_y: int) -> tuple[int, int]:
+    left, top, width, height = _get_virtual_screen_bounds()
+    abs_x = round((screen_x - left) * 65535 / max(1, width - 1))
+    abs_y = round((screen_y - top) * 65535 / max(1, height - 1))
+    return max(0, min(65535, abs_x)), max(0, min(65535, abs_y))
+
+
+def _absolute_move_input(screen_x: int, screen_y: int) -> INPUT:
+    abs_x, abs_y = _screen_to_sendinput_absolute(screen_x, screen_y)
+    return _mouse_input(
+        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+        dx=abs_x,
+        dy=abs_y,
+    )
+
+
+def _perform_pointer_action(action: str, x: float, y: float, delta: int = 0) -> tuple[int, int]:
+    if os.name != "nt":
+        raise RuntimeError("远程桌面控制目前仅支持 Windows。")
+
+    action = action.strip().lower()
+    allowed = {"click", "double_click", "right_click", "scroll"}
+    if action not in allowed:
+        raise ValueError(f"不支持的鼠标操作：{action}")
+
+    screen_x, screen_y = _normalized_to_screen(x, y)
+    move = _absolute_move_input(screen_x, screen_y)
+
+    if action == "click":
+        _send_inputs([
+            move,
+            _mouse_input(MOUSEEVENTF_LEFTDOWN),
+            _mouse_input(MOUSEEVENTF_LEFTUP),
+        ])
+    elif action == "double_click":
+        _send_inputs([
+            move,
+            _mouse_input(MOUSEEVENTF_LEFTDOWN),
+            _mouse_input(MOUSEEVENTF_LEFTUP),
+        ])
+        time.sleep(0.08)
+        _send_inputs([
+            _mouse_input(MOUSEEVENTF_LEFTDOWN),
+            _mouse_input(MOUSEEVENTF_LEFTUP),
+        ])
+    elif action == "right_click":
+        _send_inputs([
+            move,
+            _mouse_input(MOUSEEVENTF_RIGHTDOWN),
+            _mouse_input(MOUSEEVENTF_RIGHTUP),
+        ])
+    else:
+        if delta == 0:
+            raise ValueError("滚轮操作的 delta 不能为 0。")
+        delta = max(-1200, min(1200, int(delta)))
+        _send_inputs([
+            move,
+            _mouse_input(MOUSEEVENTF_WHEEL, data=delta),
+        ])
+
+    return screen_x, screen_y
+
+
+def _detect_focused_text_input() -> bool:
+    """Best-effort detection of whether the currently focused UI Automation element accepts text.
+
+    This uses Windows UI Automation so it works better than HWND class-name checks for
+    WPF/WinUI/Chromium controls. Detection failure is non-fatal and simply returns False.
+    """
+    if os.name != "nt":
+        return False
+
+    ps_script = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient
+$element = [System.Windows.Automation.AutomationElement]::FocusedElement
+if ($null -eq $element) {
+    Write-Output '0'
+    exit 0
+}
+
+$isText = $false
+try {
+    $controlType = $element.Current.ControlType
+    if ($controlType -eq [System.Windows.Automation.ControlType]::Edit) {
+        $isText = $true
+    }
+
+    if (-not $isText) {
+        $patternObject = $null
+        if ($element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$patternObject)) {
+            $valuePattern = [System.Windows.Automation.ValuePattern]$patternObject
+            if (-not $valuePattern.Current.IsReadOnly) {
+                $isText = $true
+            }
+        }
+    }
+} catch {
+    $isText = $false
+}
+
+if ($isText) { Write-Output '1' } else { Write-Output '0' }
+"""
+    encoded = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        result = subprocess.run(
+            [
+                "powershell.exe",
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-EncodedCommand",
+                encoded,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            creationflags=creationflags,
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "UI Automation 查询失败").strip())
+        lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+        return bool(lines and lines[-1] == "1")
+    except Exception as exc:
+        _log(f"TEXT_FOCUS_DETECT_FAILED error={exc!r}")
+        return False
+
+
+def _send_unicode_text(text_value: str) -> None:
+    """Send Unicode text to the currently focused window using SendInput."""
+    if os.name != "nt":
+        raise RuntimeError("远程键盘控制目前仅支持 Windows。")
+    if not text_value:
+        raise ValueError("文本不能为空。")
+
+    utf16 = text_value.encode("utf-16-le")
+    units = [int.from_bytes(utf16[i:i + 2], "little") for i in range(0, len(utf16), 2)]
+
+    inputs: list[INPUT] = []
+    for unit in units:
+        inputs.append(_keyboard_input(scan=unit, flags=KEYEVENTF_UNICODE))
+        inputs.append(_keyboard_input(scan=unit, flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))
+
+    _send_inputs(inputs)
+
+
+def _send_virtual_key(vk_code: int) -> None:
+    """Send one virtual key press using SendInput."""
+    if os.name != "nt":
+        raise RuntimeError("远程键盘控制目前仅支持 Windows。")
+
+    _send_inputs([
+        _keyboard_input(vk=vk_code),
+        _keyboard_input(vk=vk_code, flags=KEYEVENTF_KEYUP),
+    ])
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
@@ -331,14 +752,188 @@ def health() -> dict[str, Any]:
     }
 
 
-@app.get("/api/system/status")
-def system_status() -> dict[str, Any]:
+def _capture_desktop_image() -> tuple[Image.Image, str]:
+    """Capture all monitors. Prefer MSS on Windows, then fall back to Pillow ImageGrab."""
+    errors: list[str] = []
+
+    if mss_factory is not None:
+        try:
+            with mss_factory() as sct:
+                monitor = sct.monitors[0]  # virtual desktop covering all monitors
+                shot = sct.grab(monitor)
+                image = Image.frombytes(
+                    "RGB",
+                    (shot.width, shot.height),
+                    shot.rgb,
+                )
+                return image, "mss"
+        except Exception as exc:
+            errors.append(f"MSS: {exc!r}")
+
+    try:
+        image = ImageGrab.grab(all_screens=True)
+        return image.convert("RGB"), "pillow"
+    except Exception as exc:
+        errors.append(f"Pillow ImageGrab: {exc!r}")
+
+    raise RuntimeError("；".join(errors) or "没有可用的屏幕截图后端")
+
+
+@app.get("/api/system/screenshot")
+def system_screenshot() -> Response:
+    """Capture the current interactive Windows desktop and return a compressed JPEG."""
+    if os.name != "nt":
+        raise HTTPException(status_code=400, detail="屏幕截图功能目前仅支持 Windows。")
+
+    try:
+        with _screenshot_lock:
+            image, capture_method = _capture_desktop_image()
+            max_width = 1920
+            if image.width > max_width:
+                new_height = max(1, round(image.height * max_width / image.width))
+                image = image.resize(
+                    (max_width, new_height),
+                    Image.Resampling.LANCZOS,
+                )
+
+            buffer = io.BytesIO()
+            image.convert("RGB").save(
+                buffer,
+                format="JPEG",
+                quality=72,
+                optimize=True,
+            )
+            payload = buffer.getvalue()
+    except Exception as exc:
+        session_id = _get_process_session_id(os.getpid())
+        _log(
+            f"SCREENSHOT_FAILED server_pid={os.getpid()} "
+            f"server_session={session_id!r} error={exc!r}"
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=f"获取屏幕截图失败：{exc}。当前服务 Session={session_id}",
+        ) from exc
+
+    return Response(
+        content=payload,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+            "X-Capture-Method": capture_method,
+        },
+    )
+
+
+@app.post("/api/screen/pointer")
+def screen_pointer(req: ScreenPointerRequest) -> dict[str, Any]:
+    if os.name != "nt":
+        raise HTTPException(status_code=400, detail="远程桌面控制目前仅支持 Windows。")
+
+    try:
+        with _screen_input_lock:
+            screen_x, screen_y = _perform_pointer_action(
+                req.action,
+                float(req.x),
+                float(req.y),
+                int(req.delta),
+            )
+            text_input_focused = False
+            if req.action.strip().lower() in {"click", "double_click"}:
+                # Give the target application a brief moment to move keyboard focus, then query UI Automation.
+                time.sleep(0.10)
+                text_input_focused = _detect_focused_text_input()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        session_id = _get_process_session_id(os.getpid())
+        _log(
+            f"SCREEN_POINTER_FAILED action={req.action!r} x={req.x!r} y={req.y!r} "
+            f"delta={req.delta!r} session={session_id!r} error={exc!r}"
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=f"鼠标操作失败：{exc}。当前服务 Session={session_id}",
+        ) from exc
+
     return {
+        "ok": True,
+        "action": req.action,
+        "screen_x": screen_x,
+        "screen_y": screen_y,
+        "text_input_focused": text_input_focused,
+    }
+
+
+@app.post("/api/screen/text")
+def screen_text(req: ScreenTextRequest) -> dict[str, Any]:
+    if os.name != "nt":
+        raise HTTPException(status_code=400, detail="远程键盘控制目前仅支持 Windows。")
+
+    try:
+        with _screen_input_lock:
+            _send_unicode_text(req.text)
+    except Exception as exc:
+        session_id = _get_process_session_id(os.getpid())
+        _log(f"SCREEN_TEXT_FAILED length={len(req.text)} session={session_id!r} error={exc!r}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"文本输入失败：{exc}。当前服务 Session={session_id}",
+        ) from exc
+
+    return {"ok": True, "length": len(req.text)}
+
+
+@app.post("/api/screen/key")
+def screen_key(req: ScreenKeyRequest) -> dict[str, Any]:
+    if os.name != "nt":
+        raise HTTPException(status_code=400, detail="远程键盘控制目前仅支持 Windows。")
+
+    key = req.key.strip().lower()
+    key_map = {
+        "enter": 0x0D,
+        "esc": 0x1B,
+        "escape": 0x1B,
+        "backspace": 0x08,
+        "tab": 0x09,
+        "delete": 0x2E,
+        "arrow_left": 0x25,
+        "arrow_up": 0x26,
+        "arrow_right": 0x27,
+        "arrow_down": 0x28,
+    }
+    vk_code = key_map.get(key)
+    if vk_code is None:
+        raise HTTPException(status_code=400, detail=f"不支持的按键：{req.key}")
+
+    try:
+        with _screen_input_lock:
+            _send_virtual_key(vk_code)
+    except Exception as exc:
+        session_id = _get_process_session_id(os.getpid())
+        _log(f"SCREEN_KEY_FAILED key={key!r} session={session_id!r} error={exc!r}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"按键发送失败：{exc}。当前服务 Session={session_id}",
+        ) from exc
+
+    return {"ok": True, "key": key}
+
+
+@app.get("/api/system/status")
+def system_status() -> JSONResponse:
+    payload = {
         "ok": True,
         "hostname": socket.gethostname(),
         "ip_addresses": _get_system_ipv4_addresses(),
         "time": datetime.now().isoformat(timespec="seconds"),
     }
+    return JSONResponse(
+        content=payload,
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 @app.post("/api/system/restart")
@@ -529,7 +1124,7 @@ if __name__ == "__main__":
 
     try:
         with startup_log.open("a", encoding="utf-8") as f:
-            f.write(f"[{datetime.now().isoformat(timespec='seconds')}] starting host={host} port={port}\n")
+            f.write(f"[{datetime.now().isoformat(timespec='seconds')}] starting host={host} port={port} pid={os.getpid()} session={_get_process_session_id(os.getpid())} user={getpass.getuser()}\n")
 
         uvicorn.run(
             "main:app",

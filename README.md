@@ -27,11 +27,6 @@ ExePilot/
    └─ ExePilot.ico 
 ```
 
-## 截图
-![](Light.jpg)
-
-![](Dark.jpg)
-
 
 ## 0. 页面主题和背景
 
@@ -192,3 +187,36 @@ C:\Program Files\Demo\demo.exe --mode test --name "hello world"
 
 
 > 关闭程序功能使用 Windows PowerShell 的 `Get-CimInstance Win32_Process` 按完整 `ExecutablePath` 匹配，不是简单按进程名杀进程，尽量避免误杀同名 exe。
+
+## 实时屏幕
+
+页面新增“实时屏幕”区域：桌面端跨两列显示，手机端单列显示；页面每 5 秒自动刷新截图，也可以手动刷新。后端使用 Pillow 截取当前 Windows 交互桌面，并压缩为 JPEG 返回。
+
+升级旧环境后请重新运行 `1-install_deps.bat`，以安装新增的 Pillow 依赖。
+
+## 实时屏幕远程控制
+
+“实时屏幕”区域支持第一阶段的轻量远程控制：
+
+- 在截图上单击：服务器桌面左键单击。
+- 在截图上双击：服务器桌面左键双击。
+- 在截图上右键：服务器桌面右键单击。
+- 鼠标悬停在截图上滚轮：服务器桌面同步滚动。
+- 文本输入框：将 Unicode 文本发送到服务器当前活动窗口。
+- Enter / Esc：向服务器当前活动窗口发送对应按键。
+
+坐标使用归一化坐标传输，并映射到 Windows 虚拟桌面，因此兼容网页缩放和多显示器虚拟桌面。
+
+注意：ExePilot 必须运行在当前交互式 Windows 会话中；受 Windows UIPI 权限隔离影响，普通权限运行的 ExePilot 不能向更高完整性级别（例如“以管理员身份运行”）的窗口注入鼠标或键盘事件。
+
+## Recent changes
+
+- Remote mouse and keyboard control now consistently uses the Windows `SendInput` API.
+- Added `stop.bat` to stop the running ExePilot scheduled task and its Python process.
+- Fixed alignment of the screenshot refresh interval controls.
+- Fixed mobile overflow in the custom actions section, including long file paths.
+
+
+## 实时屏幕全屏控制
+
+实时屏幕区域新增“全屏”按钮。支持浏览器原生 Fullscreen API，并在不支持任意元素全屏的移动浏览器上自动降级为页面内伪全屏。全屏状态下仍可使用截图单击、双击、右键、滚轮、文本输入、Enter 与 Esc。

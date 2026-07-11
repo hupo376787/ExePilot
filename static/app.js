@@ -26,6 +26,20 @@ const restartComputerBtn = $('restartComputerBtn');
 const systemHostname = $('systemHostname');
 const systemIpList = $('systemIpList');
 const systemStatusText = $('systemStatusText');
+const serverScreenshot = $('serverScreenshot');
+const refreshScreenshotBtn = $('refreshScreenshotBtn');
+const fullscreenScreenBtn = $('fullscreenScreenBtn');
+const toggleScreenControlsBtn = $('toggleScreenControlsBtn');
+const screenMonitorPanel = document.querySelector('.screen-monitor-panel');
+const screenshotIntervalInput = $('screenshotIntervalInput');
+const screenMonitorPlaceholder = $('screenMonitorPlaceholder');
+const screenMonitorStatus = $('screenMonitorStatus');
+const remoteTextInput = $('remoteTextInput');
+const sendRemoteTextBtn = $('sendRemoteTextBtn');
+const sendEnterBtn = $('sendEnterBtn');
+const sendEscBtn = $('sendEscBtn');
+const remoteControlStatus = $('remoteControlStatus');
+const mobileRemoteKeyboardInput = $('mobileRemoteKeyboardInput');
 
 const BING_BG_URL = 'https://api.dujin.org/bing/1920.php';
 const THEME_KEY = 'launcher-theme';
@@ -33,10 +47,150 @@ const BG_MODE_KEY = 'launcher-bg-mode';
 const BG_URL_KEY = 'launcher-bg-url';
 const BG_LOCAL_DATA_KEY = 'launcher-bg-local-data-url';
 const BG_LOCAL_NAME_KEY = 'launcher-bg-local-name';
+const SCREENSHOT_INTERVAL_KEY = 'exepilot-screenshot-interval-ms';
 const DB_NAME = 'win-remote-launcher-ui';
 const DB_STORE = 'settings';
 const DB_BG_KEY = 'background-image';
 let activeObjectUrl = null;
+let screenshotLoading = false;
+let singleClickTimer = null;
+let wheelTimer = null;
+let wheelAccumulator = 0;
+let wheelPoint = null;
+let screenshotIntervalTimer = null;
+let screenControlsVisible = true;
+let remoteTextTargetActive = false;
+let desktopTextBuffer = '';
+let desktopTextTimer = null;
+let remoteKeyboardSendChain = Promise.resolve();
+let mobileImeComposing = false;
+let suppressMobileInputOnce = false;
+
+function getSavedScreenshotInterval() {
+  const saved = Number.parseInt(localStorage.getItem(SCREENSHOT_INTERVAL_KEY) || '1000', 10);
+  if (!Number.isFinite(saved)) return 1000;
+  return Math.min(60000, Math.max(100, saved));
+}
+
+function startScreenshotAutoRefresh() {
+  if (screenshotIntervalTimer !== null) {
+    window.clearInterval(screenshotIntervalTimer);
+  }
+
+  const intervalMs = getSavedScreenshotInterval();
+  screenshotIntervalInput.value = String(intervalMs);
+  screenshotIntervalTimer = window.setInterval(() => {
+    void loadServerScreenshot();
+  }, intervalMs);
+}
+
+function applyScreenshotInterval() {
+  let intervalMs = Number.parseInt(screenshotIntervalInput.value, 10);
+  if (!Number.isFinite(intervalMs)) intervalMs = 1000;
+  intervalMs = Math.min(60000, Math.max(100, intervalMs));
+
+  screenshotIntervalInput.value = String(intervalMs);
+  localStorage.setItem(SCREENSHOT_INTERVAL_KEY, String(intervalMs));
+  startScreenshotAutoRefresh();
+  screenMonitorStatus.textContent = `自动刷新间隔已设置为 ${intervalMs} ms`;
+}
+
+function isTouchKeyboardDevice() {
+  return window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+}
+
+function isScreenFullscreenActive() {
+  return isNativeScreenFullscreen() || isPseudoScreenFullscreen();
+}
+
+function updateScreenControlsButton() {
+  toggleScreenControlsBtn.textContent = screenControlsVisible ? '隐藏控制栏' : '显示控制栏';
+  toggleScreenControlsBtn.setAttribute('aria-pressed', screenControlsVisible ? 'true' : 'false');
+}
+
+function setScreenControlsVisible(visible) {
+  screenControlsVisible = Boolean(visible);
+  screenMonitorPanel.classList.toggle('screen-controls-hidden', !screenControlsVisible);
+  updateScreenControlsButton();
+}
+
+function focusMobileRemoteKeyboard() {
+  if (!isTouchKeyboardDevice() || !mobileRemoteKeyboardInput) return;
+  mobileRemoteKeyboardInput.value = '';
+  try {
+    mobileRemoteKeyboardInput.focus({ preventScroll: true });
+  } catch {
+    mobileRemoteKeyboardInput.focus();
+  }
+  // Some Android browsers need a second focus after layout settles.
+  window.setTimeout(() => {
+    if (!remoteTextTargetActive) return;
+    try {
+      mobileRemoteKeyboardInput.focus({ preventScroll: true });
+    } catch {
+      mobileRemoteKeyboardInput.focus();
+    }
+  }, 60);
+}
+
+function setRemoteTextTargetActive(active, openMobileKeyboard = false) {
+  remoteTextTargetActive = Boolean(active);
+  screenMonitorPanel.classList.toggle('remote-text-target-active', remoteTextTargetActive);
+
+  if (remoteTextTargetActive) {
+    setRemoteControlStatus('检测到远程文本输入框，可以直接输入。');
+    if (openMobileKeyboard) focusMobileRemoteKeyboard();
+  } else if (mobileRemoteKeyboardInput === document.activeElement) {
+    mobileRemoteKeyboardInput.blur();
+  }
+}
+
+function enqueueRemoteKeyboardAction(action) {
+  remoteKeyboardSendChain = remoteKeyboardSendChain
+    .then(action)
+    .catch((err) => {
+      setRemoteControlStatus(`远程键盘发送失败：${err.message}`, true);
+      writeTerminal(`远程键盘发送失败：${err.message}`);
+    });
+  return remoteKeyboardSendChain;
+}
+
+async function sendRemoteTextPayload(textValue, { announce = true, refresh = true } = {}) {
+  if (!textValue) return;
+  await api('/api/screen/text', {
+    method: 'POST',
+    body: JSON.stringify({ text: textValue }),
+  });
+  if (announce) setRemoteControlStatus(`文本已发送，共 ${textValue.length} 个字符。`);
+  if (refresh) scheduleScreenshotRefresh(160);
+}
+
+function flushDesktopTextBuffer() {
+  if (desktopTextTimer) {
+    window.clearTimeout(desktopTextTimer);
+    desktopTextTimer = null;
+  }
+  const textValue = desktopTextBuffer;
+  desktopTextBuffer = '';
+  if (!textValue) return Promise.resolve();
+  return enqueueRemoteKeyboardAction(() => sendRemoteTextPayload(textValue, { announce: false, refresh: false }));
+}
+
+function queueDesktopRemoteText(textValue) {
+  desktopTextBuffer += textValue;
+  if (desktopTextTimer) window.clearTimeout(desktopTextTimer);
+  desktopTextTimer = window.setTimeout(() => {
+    desktopTextTimer = null;
+    void flushDesktopTextBuffer().then(() => scheduleScreenshotRefresh(120));
+  }, 45);
+}
+
+function isLocalEditableTarget(target) {
+  return target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    target?.isContentEditable;
+}
 
 const fields = {
   name: $('nameInput'),
@@ -502,7 +656,7 @@ async function loadLogs() {
 
 async function loadSystemStatus() {
   try {
-    const data = await api('/api/system/status');
+    const data = await api(`/api/system/status?_=${Date.now()}`);
     systemHostname.textContent = data.hostname || '未知';
 
     const addresses = Array.isArray(data.ip_addresses) ? data.ip_addresses : [];
@@ -524,6 +678,438 @@ async function loadSystemStatus() {
     systemIpList.innerHTML = `<span class="system-ip-placeholder">${escapeHtml(err.message)}</span>`;
     systemStatusText.textContent = '系统状态读取失败';
   }
+}
+
+async function loadServerScreenshot() {
+  if (screenshotLoading) return;
+
+  screenshotLoading = true;
+  refreshScreenshotBtn.disabled = true;
+  screenMonitorStatus.textContent = '正在刷新截图...';
+
+  try {
+    const response = await fetch(`/api/system/screenshot?_=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
+    });
+
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const data = await response.json();
+        message = data.detail || message;
+      } catch (_) {
+        // Ignore non-JSON error responses.
+      }
+      throw new Error(message);
+    }
+
+    const blob = await response.blob();
+    if (!blob.type.startsWith('image/')) {
+      throw new Error(`服务器返回的不是图片：${blob.type || 'unknown'}`);
+    }
+
+    const objectUrl = URL.createObjectURL(blob);
+    const oldUrl = serverScreenshot.dataset.objectUrl;
+    const captureMethod = response.headers.get('X-Capture-Method');
+
+    await new Promise((resolve, reject) => {
+      serverScreenshot.onload = resolve;
+      serverScreenshot.onerror = () => reject(new Error('浏览器无法显示截图'));
+      serverScreenshot.src = objectUrl;
+    });
+
+    serverScreenshot.classList.add('loaded');
+    screenMonitorPlaceholder.hidden = true;
+    serverScreenshot.dataset.objectUrl = objectUrl;
+
+    if (oldUrl && oldUrl !== objectUrl) {
+      URL.revokeObjectURL(oldUrl);
+    }
+
+    const methodText = captureMethod ? ` · ${captureMethod}` : '';
+    screenMonitorStatus.textContent = `最后更新：${new Date().toLocaleTimeString()}${methodText}`;
+  } catch (err) {
+    screenMonitorPlaceholder.hidden = false;
+    screenMonitorPlaceholder.textContent = `截图读取失败：${err.message}`;
+    screenMonitorStatus.textContent = '实时屏幕读取失败';
+  } finally {
+    screenshotLoading = false;
+    refreshScreenshotBtn.disabled = false;
+  }
+}
+
+
+
+function isNativeScreenFullscreen() {
+  const current = document.fullscreenElement || document.webkitFullscreenElement;
+  return current === screenMonitorPanel;
+}
+
+function isPseudoScreenFullscreen() {
+  return screenMonitorPanel?.classList.contains('pseudo-fullscreen') || false;
+}
+
+function updateFullscreenButton() {
+  const active = isNativeScreenFullscreen() || isPseudoScreenFullscreen();
+  fullscreenScreenBtn.textContent = active ? '退出全屏' : '全屏';
+  fullscreenScreenBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+}
+
+function enterPseudoScreenFullscreen() {
+  if (!screenMonitorPanel) return;
+  screenMonitorPanel.classList.add('pseudo-fullscreen');
+  document.body.classList.add('screen-pseudo-fullscreen');
+  setScreenControlsVisible(false);
+  updateFullscreenButton();
+  scheduleScreenshotRefresh(80);
+}
+
+function exitPseudoScreenFullscreen() {
+  if (!screenMonitorPanel) return;
+  screenMonitorPanel.classList.remove('pseudo-fullscreen');
+  document.body.classList.remove('screen-pseudo-fullscreen');
+  setScreenControlsVisible(true);
+  setRemoteTextTargetActive(false);
+  updateFullscreenButton();
+  scheduleScreenshotRefresh(80);
+}
+
+async function toggleScreenFullscreen() {
+  if (!screenMonitorPanel) return;
+
+  if (isPseudoScreenFullscreen()) {
+    exitPseudoScreenFullscreen();
+    return;
+  }
+
+  if (isNativeScreenFullscreen()) {
+    try {
+      if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (err) {
+      setRemoteControlStatus(`退出全屏失败：${err.message}`, true);
+    }
+    return;
+  }
+
+  try {
+    if (screenMonitorPanel.requestFullscreen) {
+      await screenMonitorPanel.requestFullscreen({ navigationUI: 'hide' });
+    } else if (screenMonitorPanel.webkitRequestFullscreen) {
+      screenMonitorPanel.webkitRequestFullscreen();
+    } else {
+      enterPseudoScreenFullscreen();
+      return;
+    }
+  } catch (err) {
+    // 部分移动浏览器不允许任意元素进入原生全屏，降级到页面内伪全屏。
+    enterPseudoScreenFullscreen();
+  }
+
+  if (isNativeScreenFullscreen()) setScreenControlsVisible(false);
+  updateFullscreenButton();
+  scheduleScreenshotRefresh(80);
+}
+
+function handleFullscreenChange() {
+  if (!isNativeScreenFullscreen() && isPseudoScreenFullscreen()) {
+    exitPseudoScreenFullscreen();
+    return;
+  }
+  if (isNativeScreenFullscreen()) {
+    setScreenControlsVisible(false);
+  } else if (!isPseudoScreenFullscreen()) {
+    setScreenControlsVisible(true);
+    setRemoteTextTargetActive(false);
+  }
+  updateFullscreenButton();
+  scheduleScreenshotRefresh(80);
+}
+
+function setRemoteControlStatus(message, isError = false) {
+  remoteControlStatus.textContent = message;
+  remoteControlStatus.classList.toggle('error', isError);
+}
+
+function getScreenshotContentRect() {
+  const rect = serverScreenshot.getBoundingClientRect();
+  const naturalWidth = serverScreenshot.naturalWidth;
+  const naturalHeight = serverScreenshot.naturalHeight;
+
+  if (!naturalWidth || !naturalHeight || !rect.width || !rect.height) {
+    return rect;
+  }
+
+  const imageRatio = naturalWidth / naturalHeight;
+  const boxRatio = rect.width / rect.height;
+
+  if (boxRatio > imageRatio) {
+    const height = rect.height;
+    const width = height * imageRatio;
+    return {
+      left: rect.left + (rect.width - width) / 2,
+      top: rect.top,
+      width,
+      height,
+    };
+  }
+
+  const width = rect.width;
+  const height = width / imageRatio;
+  return {
+    left: rect.left,
+    top: rect.top + (rect.height - height) / 2,
+    width,
+    height,
+  };
+}
+
+function getNormalizedScreenshotPoint(event) {
+  const rect = getScreenshotContentRect();
+  if (!rect.width || !rect.height) return null;
+
+  const localX = event.clientX - rect.left;
+  const localY = event.clientY - rect.top;
+  if (localX < 0 || localY < 0 || localX > rect.width || localY > rect.height) {
+    return null;
+  }
+
+  return {
+    x: Math.max(0, Math.min(1, localX / rect.width)),
+    y: Math.max(0, Math.min(1, localY / rect.height)),
+  };
+}
+
+function scheduleScreenshotRefresh(delay = 180) {
+  window.setTimeout(() => {
+    void loadServerScreenshot();
+  }, delay);
+}
+
+async function sendPointerAction(action, point, delta = 0) {
+  if (!point) return;
+
+  const labels = {
+    click: '单击',
+    double_click: '双击',
+    right_click: '右键',
+    scroll: delta > 0 ? '向上滚动' : '向下滚动',
+  };
+
+  try {
+    setRemoteControlStatus(`正在发送：${labels[action] || action}...`);
+    const data = await api('/api/screen/pointer', {
+      method: 'POST',
+      body: JSON.stringify({
+        x: point.x,
+        y: point.y,
+        action,
+        delta,
+      }),
+    });
+    if (action === 'click' || action === 'double_click') {
+      setRemoteTextTargetActive(Boolean(data.text_input_focused), Boolean(data.text_input_focused));
+    }
+
+    if (!data.text_input_focused) {
+      setRemoteControlStatus(`${labels[action] || action}已发送 · (${data.screen_x}, ${data.screen_y})`);
+    }
+    scheduleScreenshotRefresh(action === 'double_click' ? 260 : 180);
+  } catch (err) {
+    setRemoteControlStatus(`远程鼠标操作失败：${err.message}`, true);
+    writeTerminal(`远程鼠标操作失败：${err.message}`);
+  }
+}
+
+async function sendRemoteText() {
+  const textValue = remoteTextInput.value;
+  if (!textValue) {
+    setRemoteControlStatus('请输入要发送的文本。', true);
+    remoteTextInput.focus();
+    return;
+  }
+
+  sendRemoteTextBtn.disabled = true;
+  try {
+    await sendRemoteTextPayload(textValue);
+    remoteTextInput.value = '';
+  } catch (err) {
+    setRemoteControlStatus(`文本发送失败：${err.message}`, true);
+    writeTerminal(`远程文本发送失败：${err.message}`);
+  } finally {
+    sendRemoteTextBtn.disabled = false;
+  }
+}
+
+async function sendRemoteKey(key, { announce = true, refresh = true } = {}) {
+  const labels = {
+    enter: 'Enter',
+    esc: 'Esc',
+    escape: 'Esc',
+    backspace: 'Backspace',
+    tab: 'Tab',
+    delete: 'Delete',
+    arrow_left: '←',
+    arrow_up: '↑',
+    arrow_right: '→',
+    arrow_down: '↓',
+  };
+  const label = labels[key] || key;
+  try {
+    await api('/api/screen/key', {
+      method: 'POST',
+      body: JSON.stringify({ key }),
+    });
+    if (announce) setRemoteControlStatus(`${label} 已发送。`);
+    if (refresh) scheduleScreenshotRefresh(140);
+  } catch (err) {
+    setRemoteControlStatus(`${label} 发送失败：${err.message}`, true);
+    writeTerminal(`${label} 发送失败：${err.message}`);
+  }
+}
+
+function handleScreenshotClick(event) {
+  if (!serverScreenshot.classList.contains('loaded')) return;
+  if (event.detail !== 1) return;
+
+  const point = getNormalizedScreenshotPoint(event);
+  if (!point) return;
+
+  if (singleClickTimer) window.clearTimeout(singleClickTimer);
+  singleClickTimer = window.setTimeout(() => {
+    singleClickTimer = null;
+    void sendPointerAction('click', point);
+  }, 260);
+}
+
+function handleScreenshotDoubleClick(event) {
+  event.preventDefault();
+  if (!serverScreenshot.classList.contains('loaded')) return;
+
+  if (singleClickTimer) {
+    window.clearTimeout(singleClickTimer);
+    singleClickTimer = null;
+  }
+
+  const point = getNormalizedScreenshotPoint(event);
+  if (point) void sendPointerAction('double_click', point);
+}
+
+function handleScreenshotContextMenu(event) {
+  event.preventDefault();
+  if (!serverScreenshot.classList.contains('loaded')) return;
+
+  if (singleClickTimer) {
+    window.clearTimeout(singleClickTimer);
+    singleClickTimer = null;
+  }
+
+  const point = getNormalizedScreenshotPoint(event);
+  if (point) void sendPointerAction('right_click', point);
+}
+
+function handleScreenshotWheel(event) {
+  if (!serverScreenshot.classList.contains('loaded')) return;
+
+  const point = getNormalizedScreenshotPoint(event);
+  if (!point) return;
+
+  event.preventDefault();
+  wheelAccumulator += event.deltaY;
+  wheelPoint = point;
+
+  if (wheelTimer) window.clearTimeout(wheelTimer);
+  wheelTimer = window.setTimeout(() => {
+    const magnitude = Math.max(1, Math.min(6, Math.round(Math.abs(wheelAccumulator) / 100)));
+    const delta = wheelAccumulator > 0 ? -120 * magnitude : 120 * magnitude;
+    const pointToSend = wheelPoint;
+
+    wheelAccumulator = 0;
+    wheelPoint = null;
+    wheelTimer = null;
+
+    void sendPointerAction('scroll', pointToSend, delta);
+  }, 80);
+}
+
+function handleDesktopRemoteKeydown(event) {
+  if (!isScreenFullscreenActive()) return false;
+  if (isTouchKeyboardDevice()) return false;
+  if (!remoteTextTargetActive) return false;
+  if (isLocalEditableTarget(event.target)) return false;
+  if (event.ctrlKey || event.altKey || event.metaKey) return false;
+
+  const specialKeyMap = {
+    Enter: 'enter',
+    Escape: 'esc',
+    Backspace: 'backspace',
+    Tab: 'tab',
+    Delete: 'delete',
+    ArrowLeft: 'arrow_left',
+    ArrowUp: 'arrow_up',
+    ArrowRight: 'arrow_right',
+    ArrowDown: 'arrow_down',
+  };
+
+  if (event.key.length === 1) {
+    event.preventDefault();
+    event.stopPropagation();
+    queueDesktopRemoteText(event.key);
+    return true;
+  }
+
+  const remoteKey = specialKeyMap[event.key];
+  if (remoteKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    void flushDesktopTextBuffer().then(() =>
+      enqueueRemoteKeyboardAction(() => sendRemoteKey(remoteKey, { announce: false, refresh: true }))
+    );
+    return true;
+  }
+
+  return false;
+}
+
+function sendMobileTextChunk(textValue) {
+  if (!textValue || !remoteTextTargetActive) return;
+  void enqueueRemoteKeyboardAction(() =>
+    sendRemoteTextPayload(textValue, { announce: false, refresh: true })
+  );
+}
+
+function handleMobileKeyboardBeforeInput(event) {
+  if (!remoteTextTargetActive) return;
+
+  if (event.inputType === 'deleteContentBackward') {
+    event.preventDefault();
+    void enqueueRemoteKeyboardAction(() => sendRemoteKey('backspace', { announce: false, refresh: true }));
+    mobileRemoteKeyboardInput.value = '';
+    return;
+  }
+
+  if (event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph') {
+    event.preventDefault();
+    void enqueueRemoteKeyboardAction(() => sendRemoteKey('enter', { announce: false, refresh: true }));
+    mobileRemoteKeyboardInput.value = '';
+  }
+}
+
+function handleMobileKeyboardInput(event) {
+  if (!remoteTextTargetActive || mobileImeComposing) return;
+  if (suppressMobileInputOnce) {
+    suppressMobileInputOnce = false;
+    mobileRemoteKeyboardInput.value = '';
+    return;
+  }
+
+  const value = event.data || mobileRemoteKeyboardInput.value;
+  mobileRemoteKeyboardInput.value = '';
+  if (value) sendMobileTextChunk(value);
 }
 
 async function restartComputer() {
@@ -604,10 +1190,95 @@ addDouyinLiveUrlBtn.addEventListener('click', addDouyinLiveUrl);
 douyinLiveUrlInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') addDouyinLiveUrl();
 });
+serverScreenshot.addEventListener('click', handleScreenshotClick);
+serverScreenshot.addEventListener('dblclick', handleScreenshotDoubleClick);
+serverScreenshot.addEventListener('contextmenu', handleScreenshotContextMenu);
+serverScreenshot.addEventListener('wheel', handleScreenshotWheel, { passive: false });
+sendRemoteTextBtn.addEventListener('click', sendRemoteText);
+remoteTextInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    void sendRemoteText();
+  }
+});
+sendEnterBtn.addEventListener('click', () => void sendRemoteKey('enter'));
+sendEscBtn.addEventListener('click', () => void sendRemoteKey('esc'));
+
 refreshSystemStatusBtn.addEventListener('click', loadSystemStatus);
+fullscreenScreenBtn.addEventListener('click', () => void toggleScreenFullscreen());
+toggleScreenControlsBtn.addEventListener('click', () => {
+  setScreenControlsVisible(!screenControlsVisible);
+});
+refreshScreenshotBtn.addEventListener('click', loadServerScreenshot);
+screenshotIntervalInput.addEventListener('change', applyScreenshotInterval);
+screenshotIntervalInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    applyScreenshotInterval();
+    screenshotIntervalInput.blur();
+  }
+});
 restartComputerBtn.addEventListener('click', restartComputer);
 
+mobileRemoteKeyboardInput.addEventListener('beforeinput', handleMobileKeyboardBeforeInput);
+mobileRemoteKeyboardInput.addEventListener('input', handleMobileKeyboardInput);
+mobileRemoteKeyboardInput.addEventListener('compositionstart', () => {
+  mobileImeComposing = true;
+});
+mobileRemoteKeyboardInput.addEventListener('compositionend', (event) => {
+  mobileImeComposing = false;
+  const value = event.data || mobileRemoteKeyboardInput.value;
+  mobileRemoteKeyboardInput.value = '';
+  if (value) {
+    suppressMobileInputOnce = true;
+    sendMobileTextChunk(value);
+    window.setTimeout(() => { suppressMobileInputOnce = false; }, 0);
+  }
+});
+mobileRemoteKeyboardInput.addEventListener('keydown', (event) => {
+  if (!remoteTextTargetActive) return;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    void enqueueRemoteKeyboardAction(() => sendRemoteKey('enter', { announce: false, refresh: true }));
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    void enqueueRemoteKeyboardAction(() => sendRemoteKey('esc', { announce: false, refresh: true }));
+  }
+});
+
+document.addEventListener('fullscreenchange', handleFullscreenChange);
+document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+document.addEventListener('keydown', (event) => {
+  if (handleDesktopRemoteKeydown(event)) return;
+  if (event.key === 'Escape' && isPseudoScreenFullscreen()) {
+    exitPseudoScreenFullscreen();
+  }
+});
+
+document.addEventListener('paste', (event) => {
+  if (!isScreenFullscreenActive() || isTouchKeyboardDevice() || !remoteTextTargetActive) return;
+  if (isLocalEditableTarget(event.target)) return;
+  const textValue = event.clipboardData?.getData('text/plain') || '';
+  if (!textValue) return;
+  event.preventDefault();
+  void flushDesktopTextBuffer().then(() =>
+    enqueueRemoteKeyboardAction(() => sendRemoteTextPayload(textValue, { announce: false, refresh: true }))
+  );
+});
+
+setScreenControlsVisible(true);
+updateFullscreenButton();
 loadHealth();
 loadApps();
-loadSystemStatus();
-setInterval(loadSystemStatus, 5000);
+
+// 系统状态：页面打开后立即读取，并每 5 秒刷新一次。
+// URL 带时间戳，避免浏览器或代理缓存状态接口结果。
+void loadSystemStatus();
+window.setInterval(() => {
+  void loadSystemStatus();
+}, 5000);
+
+// 实时屏幕：页面打开后立即读取；自动刷新间隔由页面设置并保存在 localStorage。
+screenshotIntervalInput.value = String(getSavedScreenshotInterval());
+void loadServerScreenshot();
+startScreenshotAutoRefresh();

@@ -1,255 +1,335 @@
-<!doctype html>
+<!DOCTYPE html>
+
 <html lang="zh-CN">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ExePilot</title>
-    <link rel="icon"
-          href="/static/ExePilot.ico?v=1"
-          type="image/x-icon" />
-    <link rel="stylesheet" href="/static/styles.css?v=20260710-1" />
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>ExePilot</title>
+<link href="/static/ExePilot.ico?v=1" rel="icon" type="image/x-icon"/>
+<link href="/static/styles.css?v=20260715-online-editor" rel="stylesheet"/>
 </head>
-<body data-theme="dark" data-bg="default">
-  <div class="bg-orb orb-1"></div>
-  <div class="bg-orb orb-2"></div>
-  <div class="bg-orb orb-3"></div>
+<body data-bg="default" data-theme="dark">
+<div class="bg-orb orb-1"></div>
+<div class="bg-orb orb-2"></div>
+<div class="bg-orb orb-3"></div>
+<main class="shell">
+<header class="hero glass">
+<div class="hero-brand">
+<img alt="ExePilot" class="hero-logo" src="/static/ExePilot.ico"/>
+<div class="hero-brand-text">
+<div class="eyebrow">远程应用控制中心</div>
+<h1>ExePilot</h1>
+<p>一键唤醒，随处掌控。</p>
+</div>
+</div>
+<div class="hero-actions">
+<button aria-label="切换明暗主题" class="theme-toggle" id="themeToggleBtn" type="button">
+<span class="theme-icon" id="themeIcon">☾</span>
+<span id="themeText">深色主题</span>
+</button>
+<div class="status-card">
+<span class="dot"></span>
+<div>
+<strong id="healthText">连接中...</strong>
+<small id="healthSub">FastAPI</small>
+</div>
+</div>
+</div>
+</header>
+<section class="panel glass list-panel">
+<div class="section-title">
+<div>
+<h2>配置列表</h2>
+<p>可以直接修改每条配置的参数，然后点击启动。</p>
+</div>
 
-  <main class="shell">
-      <header class="hero glass">
-          <div class="hero-brand">
-              <img class="hero-logo"
-                   src="/static/ExePilot.ico"
-                   alt="ExePilot" />
+<div class="list-title-actions"><button aria-controls="advancedSettingsGrid" aria-pressed="false" class="ghost" id="toggleAdvancedSettingsBtn" type="button">高级设置</button><button class="ghost" id="reloadBtn">重新加载</button></div></div>
+<div class="app-list empty" id="appList">正在读取配置...</div>
+</section>
+<section class="grid advanced-settings-grid" hidden="" id="advancedSettingsGrid">
+<section class="panel glass command-panel">
+<div class="section-title">
+<div>
+<h2>命令行启动</h2>
+<p>格式：配置名 + 参数，例如：<code>demo --mode test --name "hello"</code></p>
+</div>
+<button class="ghost" id="refreshLogBtn">刷新日志</button>
+</div>
+<div class="terminal-box">
+<div class="terminal-bar">
+<span></span><span></span><span></span>
+<b>launcher</b>
+</div>
+<pre id="terminalOutput">等待命令...</pre>
+<div class="command-row">
+<span class="prompt">$</span>
+<input autocomplete="off" id="commandInput" placeholder='demo --file "D:\\data\\a.txt"' spellcheck="false"/>
+<button id="runCommandBtn">启动</button>
+</div>
+</div>
+</section>
+<section class="panel glass form-panel">
+<div class="section-title">
+<div>
+<h2>新增 / 编辑配置</h2>
+<p>配置会保存到服务器目录下的 <code>apps.json</code></p>
+</div>
+<button class="ghost" id="resetFormBtn">清空</button>
+</div>
+<form class="form-grid" id="appForm">
+<label>
+<span>配置名</span>
+<input id="nameInput" placeholder="demo" required=""/>
+</label>
+<label>
+<span>exe 完整路径</span>
+<input id="pathInput" placeholder="C:\\Program Files\\Demo\\demo.exe" required=""/>
+</label>
+<label>
+<span>默认参数</span>
+<input id="argsInput" placeholder='--mode test --name "hello world"'/>
+</label>
+<label>
+<span>工作目录，可空</span>
+<input id="cwdInput" placeholder="默认使用 exe 所在目录"/>
+</label>
+<label class="wide">
+<span>备注</span>
+<input id="descInput" placeholder="这个配置用来启动什么程序"/>
+</label>
+<label class="check-row">
+<input checked="" id="enabledInput" type="checkbox"/>
+<span>启用此配置</span>
+</label>
+<button class="save-btn" type="submit">保存配置</button>
+</form>
+</section>
+</section><section aria-label="远程屏幕与键盘控制区域" class="panel glass screen-monitor-panel screen-controls-hidden" tabindex="0">
+<div class="section-title compact-title screen-monitor-title">
+<div>
+<h2>实时屏幕</h2>
+<p>WebRTC 实时传输：H.264 画面 + Opus 系统声音；保留鼠标与键盘控制。</p>
+</div>
+<div class="screen-title-actions">
+<span class="webrtc-state-badge" id="webrtcStateBadge">正在连接</span>
+<button class="ghost screen-connection-btn" id="toggleScreenConnectionBtn" type="button">重新连接</button>
+<button aria-pressed="false" class="ghost remote-audio-btn" id="toggleRemoteAudioBtn" type="button">开启声音</button>
+<button class="ghost" id="fullscreenScreenBtn" type="button">全屏</button>
+<button aria-pressed="false" class="ghost" id="toggleQualityStatsBtn" type="button">显示质量监测</button>
+<button aria-pressed="false" class="ghost" id="toggleScreenControlsBtn" type="button">显示控制栏</button>
+</div>
+</div>
+<div class="screen-monitor-frame">
+<video aria-label="服务器实时屏幕" autoplay="" controlslist="nodownload noplaybackrate noremoteplayback" disablepictureinpicture="" id="serverScreenVideo" muted="" playsinline=""></video>
+<div aria-hidden="true" class="remote-drag-selection" hidden="" id="remoteDragSelection"></div>
+<div aria-hidden="true" class="quality-stats-overlay" hidden="" id="qualityStatsOverlay">
+<div><span>编码</span><strong id="qualityCodec">H.264</strong></div>
+<div><span>分辨率</span><strong id="qualityResolution">--</strong></div>
+<div><span>帧率</span><strong id="qualityFps">--</strong></div>
+<div><span>码率</span><strong id="qualityBitrate">--</strong></div>
+<div><span>延迟</span><strong id="qualityLatency">--</strong></div>
+<div><span>抖动</span><strong id="qualityJitter">--</strong></div>
+<div><span>丢包</span><strong id="qualityPacketLoss">--</strong></div>
+</div>
+<div class="screen-monitor-placeholder" id="screenMonitorPlaceholder">正在建立 WebRTC H.264 连接...</div>
+<button class="mobile-keyboard-open-btn" hidden="" id="openMobileKeyboardBtn" type="button">打开键盘</button>
+</div>
+<div class="screen-control-panel">
+<div class="screen-control-hint">
+<strong>远程控制</strong>
+<span>支持鼠标点击、框选、键盘输入和常用组合键；多行文本框同时用于直接发送与远程剪贴板。</span>
+</div>
+<div class="screen-control-row">
+<textarea autocomplete="off" class="remote-control-text-field remote-shared-text" id="remoteTextInput" placeholder="输入多行文本：可直接发送，也可写入远程剪贴板；Ctrl+Enter 快速发送" rows="4" spellcheck="false"></textarea>
+<button id="sendRemoteTextBtn" type="button">发送文本</button>
 
-              <div class="hero-brand-text">
-                  <div class="eyebrow">远程应用控制中心</div>
-                  <h1>ExePilot</h1>
-                  <p>一键唤醒，随处掌控。</p>
-              </div>
-          </div>
-          <div class="hero-actions">
-              <button class="theme-toggle" id="themeToggleBtn" type="button" aria-label="切换明暗主题">
-                  <span class="theme-icon" id="themeIcon">☾</span>
-                  <span id="themeText">深色主题</span>
-              </button>
-              <div class="status-card">
-                  <span class="dot"></span>
-                  <div>
-                      <strong id="healthText">连接中...</strong>
-                      <small id="healthSub">FastAPI</small>
-                  </div>
-              </div>
-          </div>
-      </header>
 
-    <section class="panel glass list-panel">
-      <div class="section-title">
-        <div>
-          <h2>配置列表</h2>
-          <p>可以直接修改每条配置的参数，然后点击启动。</p>
-        </div>
-        <button class="ghost" id="reloadBtn">重新加载</button>
-      </div>
-      <div id="appList" class="app-list empty">正在读取配置...</div>
-    </section>
+</div>
+<div aria-label="远程快捷键" class="remote-key-shortcuts"><button class="ghost remote-combo-btn" data-code="KeyA" data-ctrl="true" data-key="a" type="button">Ctrl+A</button><button class="ghost remote-combo-btn" data-code="KeyC" data-ctrl="true" data-key="c" type="button">Ctrl+C</button><button class="ghost remote-combo-btn" data-code="KeyV" data-ctrl="true" data-key="v" type="button">Ctrl+V</button><button class="ghost remote-combo-btn" data-code="KeyX" data-ctrl="true" data-key="x" type="button">Ctrl+X</button><button class="ghost remote-combo-btn" data-code="KeyZ" data-ctrl="true" data-key="z" type="button">Ctrl+Z</button><button class="ghost remote-combo-btn" data-code="KeyS" data-ctrl="true" data-key="s" type="button">Ctrl+S</button><button class="ghost remote-combo-btn" data-code="KeyF" data-ctrl="true" data-key="f" type="button">Ctrl+F</button><button class="ghost remote-combo-btn" data-alt="true" data-code="Tab" data-key="Tab" type="button">Alt+Tab</button><button class="ghost remote-combo-btn" data-code="Escape" data-ctrl="true" data-key="Escape" data-shift="true" type="button">Ctrl+Shift+Esc</button><button class="ghost remote-combo-btn" data-alt="true" data-code="Delete" data-ctrl="true" data-key="Delete" type="button">Ctrl+Alt+Del</button><button class="ghost remote-combo-btn" data-code="KeyD" data-key="d" data-meta="true" type="button">Win+D</button><button class="ghost remote-combo-btn" data-code="F5" data-key="F5" type="button">F5</button><button class="ghost remote-combo-btn" data-code="Tab" data-key="Tab" type="button">Tab</button><button class="ghost remote-combo-btn" data-code="Enter" data-key="Enter" type="button">Enter</button><button class="ghost remote-combo-btn" data-code="Escape" data-key="Escape" type="button">Esc</button></div>
+<div class="remote-clipboard-panel">
+<div class="remote-clipboard-title">
+<div>
+<strong>远程剪贴板</strong>
+<span>上方多行文本框同时用于文字发送和剪贴板同步；文件可上传到远程剪贴板，或下载远程已复制的文件。</span>
+</div>
+</div>
 
-    <section class="grid">
-      <section class="panel glass command-panel">
-        <div class="section-title">
-          <div>
-            <h2>命令行启动</h2>
-            <p>格式：配置名 + 参数，例如：<code>demo --mode test --name "hello"</code></p>
-          </div>
-          <button class="ghost" id="refreshLogBtn">刷新日志</button>
-        </div>
+<div class="remote-clipboard-actions">
+<button class="ghost" id="readRemoteClipboardBtn" type="button">读取远程文字</button>
+<button class="ghost" id="writeRemoteClipboardBtn" type="button">写入远程文字</button>
+<button id="pasteRemoteClipboardBtn" type="button">写入并粘贴</button>
+<button class="ghost" id="copyClipboardToLocalBtn" type="button">复制到本机</button>
+</div>
+<div class="remote-file-transfer">
+<input hidden="" id="remoteFileInput" multiple="" type="file"/>
+<button class="ghost" id="chooseRemoteFilesBtn" type="button">选择本机文件</button>
+<button class="ghost" id="uploadRemoteFilesBtn" type="button">上传到远程剪贴板</button>
+<button id="uploadAndPasteRemoteFilesBtn" type="button">上传并粘贴</button>
+<button class="ghost" id="readRemoteFilesBtn" type="button">读取远程文件</button>
+<button class="ghost" id="downloadRemoteFilesBtn" type="button">下载远程文件</button>
+</div>
+<div class="remote-file-list" id="remoteFileList">尚未选择或读取文件。</div>
+<div aria-live="polite" class="remote-clipboard-status" id="remoteClipboardStatus">等待剪贴板操作...</div>
+</div>
+<div aria-live="polite" class="screen-control-status" id="remoteControlStatus">等待远程操作...</div>
+</div>
+<textarea aria-label="远程键盘输入" autocapitalize="off" autocomplete="off" class="mobile-remote-keyboard-input" enterkeyhint="enter" id="mobileRemoteKeyboardInput" inputmode="text" spellcheck="false"></textarea>
+<div class="screen-monitor-status" id="screenMonitorStatus">等待 WebRTC 连接...</div>
+</section>
 
-        <div class="terminal-box">
-          <div class="terminal-bar">
-            <span></span><span></span><span></span>
-            <b>launcher</b>
-          </div>
-          <pre id="terminalOutput">等待命令...</pre>
-          <div class="command-row">
-            <span class="prompt">$</span>
-            <input id="commandInput" autocomplete="off" spellcheck="false" placeholder='demo --file "D:\\data\\a.txt"' />
-            <button id="runCommandBtn">启动</button>
-          </div>
-        </div>
-      </section>
+<section class="panel glass online-editor-panel" id="onlineEditorPanel">
+<div class="section-title compact-title online-editor-title">
+<div>
+<h2>在线编辑</h2>
+<p>打开并编辑远程服务器上的文本文件，保存操作会直接写回远程路径。</p>
+</div>
+<div class="online-editor-actions">
+<button id="onlineEditorOpenBtn" type="button">打开文件</button>
+<button id="onlineEditorSaveBtn" type="button">保存文件</button>
+<button class="ghost" id="onlineEditorSaveAsBtn" type="button">另存为</button>
+<button class="ghost" id="onlineEditorReloadBtn" type="button">重新加载</button>
+<button class="ghost" id="onlineEditorNewBtn" type="button">新建空白</button>
+</div>
+</div>
+<div class="online-editor-current">
+<div class="online-editor-current-file">
+<strong id="onlineEditorCurrentName">未打开文件</strong>
+<code id="onlineEditorCurrentPath">请点击“打开文件”并输入远程服务器文件路径</code>
+</div>
+<span class="online-editor-dirty" id="onlineEditorDirtyBadge" hidden>未保存</span>
+</div>
+<div class="online-editor-layout">
+<aside class="online-editor-recent">
+<div class="online-editor-recent-head">
+<div>
+<strong>最近文件</strong>
+<span>点击卡片重新打开</span>
+</div>
+<button class="ghost online-editor-clear-recent" id="onlineEditorClearRecentBtn" type="button">清空</button>
+</div>
+<div class="online-editor-recent-list empty" id="onlineEditorRecentList">暂无最近文件。</div>
+</aside>
+<div class="online-editor-workspace">
+<textarea aria-label="远程文本文件内容" autocomplete="off" id="onlineEditorText" placeholder="打开远程文本文件后，可在这里编辑内容……" spellcheck="false"></textarea>
+<div class="online-editor-statusbar">
+<span id="onlineEditorStatus">等待打开远程文件...</span>
+<div>
+<span id="onlineEditorEncoding">编码：--</span>
+<span id="onlineEditorNewline">换行：--</span>
+<span id="onlineEditorSize">大小：--</span>
+</div>
+</div>
+</div>
+</div>
+</section>
 
-      <section class="panel glass form-panel">
-        <div class="section-title">
-          <div>
-            <h2>新增 / 编辑配置</h2>
-            <p>配置会保存到服务器目录下的 <code>apps.json</code></p>
-          </div>
-          <button class="ghost" id="resetFormBtn">清空</button>
-        </div>
+<dialog class="remote-file-dialog" id="remoteFileDialog">
+<form method="dialog">
+<div class="remote-file-dialog-head">
+<div>
+<h3 id="remoteFileDialogTitle">打开远程文件</h3>
+<p id="remoteFileDialogHint">输入远程服务器上的完整文件路径。</p>
+</div>
+<button aria-label="关闭" class="ghost remote-file-dialog-close" id="remoteFileDialogCloseBtn" type="button">×</button>
+</div>
+<label>
+<span>远程文件路径</span>
+<input autocomplete="off" id="remoteFilePathInput" placeholder="例如 D:\Programs\ExePilot\apps.json" spellcheck="false"/>
+</label>
+<div aria-live="polite" class="remote-file-dialog-message" id="remoteFileDialogMessage"></div>
+<div class="remote-file-dialog-actions">
+<button class="ghost" id="remoteFileDialogCancelBtn" type="button">取消</button>
+<button id="remoteFileDialogConfirmBtn" type="button">打开</button>
+</div>
+</form>
+</dialog>
+<section class="utility-grid">
+<section class="panel glass custom-actions-panel">
+<div class="section-title compact-title">
+<div>
+<h2>自定义操作</h2>
+<p>这里放置针对本机应用的个性化快捷操作。</p>
+</div>
+</div>
+<div class="custom-action-grid">
+<article class="custom-action-card">
+<div class="custom-action-head">
+<h3>新增直播地址</h3>
+<p>可粘贴包含链接的整段文本，自动提取第一个 HTTP/HTTPS 链接并追加到 <code>G:\DouyinLiveRecorder\config\URL_config.ini</code>。</p>
+</div>
+<div class="custom-action-row">
+<input autocomplete="off" id="douyinLiveUrlInput" placeholder="输入直播地址，或粘贴包含链接的整段文本" spellcheck="false"/>
+<button id="addDouyinLiveUrlBtn" type="button">添加地址</button>
+</div>
+<div aria-live="polite" class="custom-action-message" id="douyinLiveUrlMessage"></div>
+</article>
+</div>
+</section>
+<section class="panel glass system-status-panel">
+<div class="section-title compact-title system-title-row">
+<div>
+<h2>系统状态</h2>
+<p>查看主机与网络信息，并在这里完成重启或系统更新。</p>
+</div>
+<div class="system-title-actions">
+<button class="system-update-btn" id="systemUpdateBtn" type="button">一键更新系统</button>
+<button class="restart-computer-btn" id="restartComputerBtn" type="button">重启电脑</button>
+<button class="ghost system-refresh-btn" id="refreshSystemStatusBtn" type="button">刷新</button>
+<input accept=".zip,application/zip,application/x-zip-compressed" hidden="" id="systemUpdateZipInput" type="file"/>
+</div>
+</div>
+<div class="system-status-card">
+<div class="system-info-group">
+<div class="system-info-row">
+<span>计算机名</span>
+<strong id="systemHostname">读取中...</strong>
+</div>
+<div class="system-info-row system-ip-row">
+<span>IP 地址</span>
+<div class="system-ip-list" id="systemIpList">
+<span class="system-ip-placeholder">读取中...</span>
+</div>
+</div>
+</div>
+<div class="system-update-inline">
+<div class="system-update-inline-title">
+<strong>系统更新</strong>
+<span>上传完整 ExePilot ZIP，自动覆盖 <code>D:\Programs\ExePilot</code>、安装依赖并重新启动。</span>
+</div>
+<div class="system-update-file" id="systemUpdateFile">尚未选择更新包。</div>
+<div class="system-update-warning">更新期间网页会短暂断开。仅上传可信更新包；现有 apps.json、.venv、日志和传输文件会保留。</div>
+<div aria-live="polite" class="system-update-status" id="systemUpdateStatus">等待更新操作...</div>
+<div class="system-update-log-actions">
+<button class="ghost system-update-log-btn" id="systemUpdateLogBtn" type="button">查看更新日志</button>
+<span id="systemUpdateLogPath">日志：D:\Programs\ExePilot\update.log</span>
+</div>
+<pre class="system-update-log-panel" hidden="" id="systemUpdateLogPanel">尚未读取更新日志。</pre>
+</div>
+<div class="system-status-foot">
+<span id="systemStatusText">等待读取系统状态...</span>
+</div>
+</div>
+</section>
 
-        <form id="appForm" class="form-grid">
-          <label>
-            <span>配置名</span>
-            <input id="nameInput" required placeholder="demo" />
-          </label>
-          <label>
-            <span>exe 完整路径</span>
-            <input id="pathInput" required placeholder="C:\\Program Files\\Demo\\demo.exe" />
-          </label>
-          <label>
-            <span>默认参数</span>
-            <input id="argsInput" placeholder='--mode test --name "hello world"' />
-          </label>
-          <label>
-            <span>工作目录，可空</span>
-            <input id="cwdInput" placeholder="默认使用 exe 所在目录" />
-          </label>
-          <label class="wide">
-            <span>备注</span>
-            <input id="descInput" placeholder="这个配置用来启动什么程序" />
-          </label>
-          <label class="check-row">
-            <input id="enabledInput" type="checkbox" checked />
-            <span>启用此配置</span>
-          </label>
-          <button class="save-btn" type="submit">保存配置</button>
-        </form>
-      </section>
-    </section>
-
-    <section class="utility-grid">
-      <section class="panel glass custom-actions-panel">
-        <div class="section-title compact-title">
-          <div>
-            <h2>自定义操作</h2>
-            <p>这里放置针对本机应用的个性化快捷操作。</p>
-          </div>
-        </div>
-
-        <div class="custom-action-grid">
-          <article class="custom-action-card">
-            <div class="custom-action-head">
-              <h3>新增直播地址</h3>
-              <p>追加到 <code>G:\DouyinLiveRecorder\config\URL_config.ini</code> 文件末尾。</p>
-            </div>
-            <div class="custom-action-row">
-              <input
-                id="douyinLiveUrlInput"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="输入直播地址"
-              />
-              <button id="addDouyinLiveUrlBtn" type="button">添加地址</button>
-            </div>
-            <div class="custom-action-message" id="douyinLiveUrlMessage" aria-live="polite"></div>
-          </article>
-        </div>
-      </section>
-
-      <section class="panel glass system-status-panel">
-        <div class="section-title compact-title system-title-row">
-          <div>
-            <h2>系统状态</h2>
-            <p>显示当前主机和网络信息。</p>
-          </div>
-          <div class="system-title-actions">
-            <button class="restart-computer-btn" id="restartComputerBtn" type="button">重启电脑</button>
-            <button class="ghost system-refresh-btn" id="refreshSystemStatusBtn" type="button">刷新</button>
-          </div>
-        </div>
-
-        <div class="system-status-card">
-          <div class="system-info-row">
-            <span>计算机名</span>
-            <strong id="systemHostname">读取中...</strong>
-          </div>
-          <div class="system-info-row system-ip-row">
-            <span>IP 地址</span>
-            <div class="system-ip-list" id="systemIpList">
-              <span class="system-ip-placeholder">读取中...</span>
-            </div>
-          </div>
-          <div class="system-status-foot">
-            <span id="systemStatusText">等待读取系统状态...</span>
-          </div>
-        </div>
-
-      </section>
-
-      <section class="panel glass screen-monitor-panel">
-        <div class="section-title compact-title screen-monitor-title">
-          <div>
-            <h2>实时屏幕</h2>
-            <p>支持鼠标控制与键盘输入；全屏时控制栏默认隐藏，可按需显示。</p>
-          </div>
-          <div class="screen-title-actions">
-            <label class="screen-interval-control" for="screenshotIntervalInput">
-              <span>刷新间隔</span>
-              <input id="screenshotIntervalInput" type="number" min="100" max="60000" step="100" inputmode="numeric" value="1000" />
-              <span>ms</span>
-            </label>
-            <button class="ghost" id="fullscreenScreenBtn" type="button">全屏</button>
-            <button class="ghost" id="toggleScreenControlsBtn" type="button" aria-pressed="true">隐藏控制栏</button>
-            <button class="ghost" id="refreshScreenshotBtn" type="button">刷新截图</button>
-          </div>
-        </div>
-
-        <div class="screen-monitor-frame">
-          <img id="serverScreenshot" alt="服务器屏幕截图" draggable="false" />
-          <div class="screen-monitor-placeholder" id="screenMonitorPlaceholder">正在读取屏幕截图...</div>
-        </div>
-
-        <div class="screen-control-panel">
-          <div class="screen-control-hint">
-            <strong>远程控制</strong>
-            <span>点击远程文本框后，手机自动唤起输入法；电脑全屏时可直接键入。</span>
-          </div>
-          <div class="screen-control-row">
-            <input
-              id="remoteTextInput"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="输入要发送到当前活动窗口的文本"
-            />
-            <button id="sendRemoteTextBtn" type="button">发送文本</button>
-            <button class="ghost" id="sendEnterBtn" type="button">Enter</button>
-            <button class="ghost" id="sendEscBtn" type="button">Esc</button>
-          </div>
-          <div class="screen-control-status" id="remoteControlStatus" aria-live="polite">等待远程操作...</div>
-        </div>
-
-        <textarea
-          id="mobileRemoteKeyboardInput"
-          class="mobile-remote-keyboard-input"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-          enterkeyhint="enter"
-          aria-label="远程键盘输入"
-        ></textarea>
-
-        <div class="screen-monitor-status" id="screenMonitorStatus">等待首次刷新...</div>
-      </section>
-    </section>
-
-    <section class="panel glass background-panel">
-      <div class="section-title compact-title">
-        <div>
-          <h2>背景图片</h2>
-          <p>保留彩色毛玻璃主题，可使用图片 URL、Bing 随机图，或选择本地图片。</p>
-        </div>
-        <span class="bg-status" id="bgStatus">当前：彩色背景</span>
-      </div>
-      <div class="background-controls">
-        <input id="bgUrlInput" autocomplete="off" spellcheck="false" placeholder="输入图片 URL，例如 https://example.com/bg.jpg" />
-        <button id="applyBgUrlBtn" type="button">应用 URL</button>
-        <button class="ghost" id="useBingBgBtn" type="button">使用 Bing 随机图</button>
-        <button class="ghost" id="chooseLocalBgBtn" type="button">选择本地图片</button>
-        <button class="danger" id="clearBgBtn" type="button">恢复彩色背景</button>
-        <input id="localBgInput" type="file" accept="image/*" hidden />
-      </div>
-    </section>
-  </main>
-
-  <script src="/static/app.js?v=20260710-1"></script>
+</section>
+<section class="panel glass background-panel">
+<div class="section-title compact-title">
+<div>
+<h2>背景图片</h2>
+<p>保留彩色毛玻璃主题，可使用图片 URL、Bing 随机图，或选择本地图片。</p>
+</div>
+<span class="bg-status" id="bgStatus">当前：彩色背景</span>
+</div>
+<div class="background-controls">
+<input autocomplete="off" id="bgUrlInput" placeholder="输入图片 URL，例如 https://example.com/bg.jpg" spellcheck="false"/>
+<button id="applyBgUrlBtn" type="button">应用 URL</button>
+<button class="ghost" id="useBingBgBtn" type="button">使用 Bing 随机图</button>
+<button class="ghost" id="chooseLocalBgBtn" type="button">选择本地图片</button>
+<button class="danger" id="clearBgBtn" type="button">恢复彩色背景</button>
+<input accept="image/*" hidden="" id="localBgInput" type="file"/>
+</div>
+</section>
+</main>
+<script src="/static/app.js?v=20260715-online-editor"></script>
 </body>
 </html>

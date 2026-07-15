@@ -1265,7 +1265,7 @@ button.stop {
     justify-content: center;
 }
 
-#serverScreenshot {
+#serverScreenVideo {
     display: none;
     width: 100%;
     height: auto;
@@ -1274,7 +1274,7 @@ button.stop {
     background: #000;
 }
 
-#serverScreenshot.loaded {
+#serverScreenVideo.loaded {
     display: block;
 }
 
@@ -1302,18 +1302,18 @@ button.stop {
         border-radius: 18px;
     }
 
-    #serverScreenshot {
+    #serverScreenVideo {
         max-height: none;
     }
 }
 
 /* 实时屏幕远程控制 */
-#serverScreenshot.loaded {
+#serverScreenVideo.loaded {
     cursor: crosshair;
     user-select: none;
     -webkit-user-select: none;
     -webkit-user-drag: none;
-    touch-action: manipulation;
+    touch-action: none;
 }
 
 .screen-control-panel {
@@ -1519,9 +1519,6 @@ button.stop {
         grid-template-columns: 1fr 88px auto;
     }
 
-    #refreshScreenshotBtn {
-        width: 100%;
-    }
 }
 
 
@@ -1572,9 +1569,9 @@ body.screen-pseudo-fullscreen {
     background: #000;
 }
 
-.screen-monitor-panel:fullscreen #serverScreenshot,
-.screen-monitor-panel:-webkit-full-screen #serverScreenshot,
-.screen-monitor-panel.pseudo-fullscreen #serverScreenshot {
+.screen-monitor-panel:fullscreen #serverScreenVideo,
+.screen-monitor-panel:-webkit-full-screen #serverScreenVideo,
+.screen-monitor-panel.pseudo-fullscreen #serverScreenVideo {
     width: 100%;
     height: 100%;
     max-height: none;
@@ -1642,15 +1639,15 @@ body.screen-pseudo-fullscreen {
     position: fixed;
     left: 0;
     bottom: 0;
-    width: 1px;
-    min-width: 1px;
-    height: 1px;
-    min-height: 1px;
+    width: 2px;
+    min-width: 2px;
+    height: 2px;
+    min-height: 2px;
     padding: 0;
     margin: 0;
     border: 0;
     outline: 0;
-    opacity: 0.01;
+    opacity: 0.001;
     pointer-events: none;
     resize: none;
     overflow: hidden;
@@ -1659,7 +1656,7 @@ body.screen-pseudo-fullscreen {
     z-index: 2147483647;
 }
 
-.screen-monitor-panel.remote-text-target-active #serverScreenshot.loaded {
+.screen-monitor-panel.remote-text-target-active #serverScreenVideo.loaded {
     cursor: text;
 }
 
@@ -1697,16 +1694,1246 @@ body.screen-pseudo-fullscreen {
 
     .screen-monitor-panel:fullscreen #fullscreenScreenBtn,
     .screen-monitor-panel:fullscreen #toggleScreenControlsBtn,
-    .screen-monitor-panel:fullscreen #refreshScreenshotBtn,
     .screen-monitor-panel:-webkit-full-screen #fullscreenScreenBtn,
     .screen-monitor-panel:-webkit-full-screen #toggleScreenControlsBtn,
-    .screen-monitor-panel:-webkit-full-screen #refreshScreenshotBtn,
     .screen-monitor-panel.pseudo-fullscreen #fullscreenScreenBtn,
-    .screen-monitor-panel.pseudo-fullscreen #toggleScreenControlsBtn,
-    .screen-monitor-panel.pseudo-fullscreen #refreshScreenshotBtn {
+    .screen-monitor-panel.pseudo-fullscreen #toggleScreenControlsBtn {
         width: 100%;
         min-width: 0;
         padding-left: 8px;
         padding-right: 8px;
+    }
+}
+
+
+/* 2026-07-13: WebRTC H.264 live screen */
+.webrtc-state-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--field);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.webrtc-state-badge[data-state="connected"] {
+    color: #10b981;
+    border-color: rgba(16, 185, 129, 0.38);
+    background: rgba(16, 185, 129, 0.10);
+}
+
+.webrtc-state-badge[data-state="warning"] {
+    color: #f59e0b;
+    border-color: rgba(245, 158, 11, 0.38);
+    background: rgba(245, 158, 11, 0.10);
+}
+
+.webrtc-state-badge[data-state="error"] {
+    color: #ef4444;
+    border-color: rgba(239, 68, 68, 0.38);
+    background: rgba(239, 68, 68, 0.10);
+}
+
+#serverScreenVideo.loaded {
+    display: block;
+}
+
+#serverScreenVideo.loaded {
+    cursor: crosshair;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    touch-action: none;
+}
+
+.screen-monitor-panel.remote-text-target-active #serverScreenVideo.loaded {
+    cursor: text;
+}
+
+@media (max-width: 560px) {
+    .screen-monitor-panel:fullscreen .webrtc-state-badge,
+    .screen-monitor-panel:-webkit-full-screen .webrtc-state-badge,
+    .screen-monitor-panel.pseudo-fullscreen .webrtc-state-badge {
+        grid-column: 1 / -1;
+        width: 100%;
+        box-sizing: border-box;
+    }
+}
+
+
+/* 2026-07-13: fullscreen picture-only mode + click-through quality overlay */
+#toggleQualityStatsBtn {
+    white-space: nowrap;
+}
+
+.quality-stats-overlay {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 8;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(120px, auto));
+    gap: 6px 16px;
+    max-width: min(460px, calc(100% - 28px));
+    padding: 12px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(3, 7, 18, 0.38), rgba(15, 23, 42, 0.24));
+    color: rgba(255, 255, 255, 0.94);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    -webkit-backdrop-filter: blur(3px) saturate(115%);
+    backdrop-filter: blur(3px) saturate(115%);
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.quality-stats-overlay[hidden] {
+    display: none !important;
+}
+
+.quality-stats-overlay > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.quality-stats-overlay span {
+    color: rgba(255, 255, 255, 0.62);
+    white-space: nowrap;
+}
+
+.quality-stats-overlay strong {
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Fullscreen must contain only the remote video, plus the optional quality overlay. */
+.screen-monitor-panel:fullscreen,
+.screen-monitor-panel:-webkit-full-screen,
+.screen-monitor-panel.pseudo-fullscreen {
+    padding: 0 !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+    background: #000 !important;
+}
+
+.screen-monitor-panel:fullscreen .screen-monitor-title,
+.screen-monitor-panel:-webkit-full-screen .screen-monitor-title,
+.screen-monitor-panel.pseudo-fullscreen .screen-monitor-title,
+.screen-monitor-panel:fullscreen .screen-control-panel,
+.screen-monitor-panel:-webkit-full-screen .screen-control-panel,
+.screen-monitor-panel.pseudo-fullscreen .screen-control-panel,
+.screen-monitor-panel:fullscreen .screen-monitor-status,
+.screen-monitor-panel:-webkit-full-screen .screen-monitor-status,
+.screen-monitor-panel.pseudo-fullscreen .screen-monitor-status {
+    display: none !important;
+}
+
+.screen-monitor-panel:fullscreen .screen-monitor-frame,
+.screen-monitor-panel:-webkit-full-screen .screen-monitor-frame,
+.screen-monitor-panel.pseudo-fullscreen .screen-monitor-frame {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #000 !important;
+}
+
+.screen-monitor-panel:fullscreen #serverScreenVideo,
+.screen-monitor-panel:-webkit-full-screen #serverScreenVideo,
+.screen-monitor-panel.pseudo-fullscreen #serverScreenVideo {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: contain !important;
+}
+
+.screen-monitor-panel:fullscreen .quality-stats-overlay,
+.screen-monitor-panel:-webkit-full-screen .quality-stats-overlay,
+.screen-monitor-panel.pseudo-fullscreen .quality-stats-overlay {
+    top: 16px;
+    left: 16px;
+    z-index: 12;
+}
+
+@media (max-width: 760px) {
+    .quality-stats-overlay {
+        top: 8px;
+        left: 8px;
+        grid-template-columns: 1fr;
+        gap: 4px;
+        max-width: min(230px, calc(100% - 16px));
+        padding: 9px 11px;
+        border-radius: 11px;
+    }
+
+    .quality-stats-overlay > div {
+        gap: 10px;
+        font-size: 11px;
+    }
+
+    .screen-monitor-panel:fullscreen .quality-stats-overlay,
+    .screen-monitor-panel:-webkit-full-screen .quality-stats-overlay,
+    .screen-monitor-panel.pseudo-fullscreen .quality-stats-overlay {
+        top: 8px;
+        left: 8px;
+    }
+}
+
+/* 2026-07-13: reliable remote keyboard, clipboard and file transfer */
+.screen-monitor-panel {
+    outline: none;
+}
+
+.screen-monitor-panel:focus-visible {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 58%, transparent), var(--shadow);
+}
+
+.remote-key-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.remote-key-shortcuts button {
+    width: 100%;
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+.remote-clipboard-panel {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--panel-strong) 78%, transparent);
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.remote-clipboard-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.remote-clipboard-title > div {
+    min-width: 0;
+}
+
+.remote-clipboard-title strong {
+    display: block;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.remote-clipboard-title span {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.remote-clipboard-text {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 76px;
+    resize: vertical;
+    box-sizing: border-box;
+}
+
+.remote-clipboard-actions,
+.remote-file-transfer {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.remote-file-transfer {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+}
+
+.remote-clipboard-actions button,
+.remote-file-transfer button {
+    width: 100%;
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+    white-space: normal;
+    line-height: 1.25;
+}
+
+.remote-file-list {
+    display: grid;
+    gap: 6px;
+    max-height: 150px;
+    margin-top: 10px;
+    padding: 9px 10px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--field);
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.remote-file-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+}
+
+.remote-file-item strong {
+    min-width: 0;
+    color: var(--text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.remote-file-item span {
+    flex: 0 0 auto;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.remote-clipboard-status {
+    min-height: 18px;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.remote-clipboard-status.error {
+    color: #ef4444;
+}
+
+/* Keep the mobile IME target inside the visible viewport. Some mobile browsers
+   refuse to show the software keyboard for a display:none or zero-size field. */
+.mobile-remote-keyboard-input {
+    left: 2px;
+    bottom: 2px;
+    width: 24px;
+    min-width: 24px;
+    height: 40px;
+    min-height: 40px;
+    opacity: 0.01;
+    pointer-events: none;
+    caret-color: transparent;
+}
+
+/* Quality monitor should be translucent, but must not blur the remote video. */
+.quality-stats-overlay {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+@media (max-width: 900px) {
+    .remote-key-shortcuts {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .remote-clipboard-actions,
+    .remote-file-transfer {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .screen-monitor-panel,
+    .screen-control-panel,
+    .remote-clipboard-panel,
+    .remote-clipboard-actions,
+    .remote-file-transfer,
+    .remote-file-list {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    .remote-key-shortcuts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .remote-clipboard-actions,
+    .remote-file-transfer {
+        grid-template-columns: 1fr;
+    }
+
+    .remote-file-item {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .remote-file-item span {
+        white-space: normal;
+    }
+}
+
+
+/* 2026-07-13: remote Explorer box-selection / generic drag gesture */
+.remote-drag-selection {
+    position: absolute;
+    z-index: 7;
+    pointer-events: none;
+    box-sizing: border-box;
+    border: 1px solid rgba(59, 130, 246, 0.95);
+    background: rgba(59, 130, 246, 0.18);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22) inset;
+}
+
+.screen-monitor-panel.remote-dragging #serverScreenVideo.loaded {
+    cursor: crosshair;
+}
+
+#serverScreenVideo.loaded {
+    touch-action: none;
+}
+
+
+/* 2026-07-13: remote control bar defaults hidden and text fields share one style */
+.remote-control-text-field {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    color: var(--text);
+    background: var(--field);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font: inherit;
+    line-height: 1.45;
+    outline: none;
+    transition: border-color 0.18s var(--ease), background 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+.remote-control-text-field:focus {
+    border-color: var(--line-strong);
+    background: var(--field-focus);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.remote-control-text-field::placeholder {
+    color: var(--soft);
+}
+
+#remoteTextInput.remote-control-text-field {
+    min-height: 44px;
+}
+
+#remoteClipboardText.remote-control-text-field {
+    min-height: 88px;
+    resize: vertical;
+}
+
+
+/* 2026-07-14: WebRTC WASAPI loopback audio */
+.remote-audio-btn[aria-pressed="true"] {
+    color: #10b981;
+    border-color: rgba(16, 185, 129, 0.42);
+    background: rgba(16, 185, 129, 0.12);
+}
+
+/* 2026-07-14: one-click system update */
+.system-update-panel { grid-column: 1 / -1; min-width: 0; }
+.system-update-title { align-items: flex-start; }
+.system-update-title code { overflow-wrap: anywhere; word-break: break-word; }
+.system-update-btn { flex: 0 0 auto; white-space: nowrap; background: linear-gradient(135deg, #7c3aed, #2563eb); }
+.system-update-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 15px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel-strong); }
+.system-update-file { color: var(--text); font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.system-update-warning, .system-update-status { color: var(--muted); font-size: 12px; line-height: 1.55; }
+.system-update-status.error { color: #ef4444; }
+@media (max-width: 760px) {
+  .system-update-panel { grid-column: auto; max-width: 100%; box-sizing: border-box; }
+  .system-update-title { gap: 12px; }
+  .system-update-btn { width: 100%; }
+}
+.mobile-keyboard-open-btn { display: none; position: absolute; right: 12px; bottom: 12px; z-index: 20; min-height: 40px; padding: 0 14px; border-radius: 999px; box-shadow: 0 10px 28px rgba(0,0,0,.32); }
+@media (max-width: 760px) {
+  .mobile-keyboard-open-btn:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* 2026-07-14: merge system update into system status and simplify IP rows */
+.system-status-panel {
+    grid-column: auto;
+}
+
+.system-title-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.system-info-group {
+    display: grid;
+    gap: 14px;
+}
+
+.system-info-row {
+    grid-template-columns: 86px minmax(0, 1fr);
+    align-items: center;
+}
+
+.system-info-row > span {
+    line-height: 1.4;
+}
+
+.system-ip-list {
+    gap: 5px;
+}
+
+.system-ip-chip {
+    display: grid;
+    grid-template-columns: 74px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    padding: 2px 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.system-ip-chip.tailscale {
+    border-color: transparent;
+}
+
+.system-ip-chip b {
+    display: block;
+    width: auto;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.55;
+    text-align: left;
+}
+
+.system-ip-chip code {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.system-update-inline {
+    display: grid;
+    gap: 7px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+
+.system-update-inline-title {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+}
+
+.system-update-inline-title > strong {
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.system-update-inline-title > span {
+    min-width: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.system-update-inline-title code {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.system-update-file,
+.system-update-warning,
+.system-update-status {
+    margin-left: 98px;
+}
+
+/* The old standalone update panel no longer exists. */
+.system-update-panel {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .system-title-row {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+
+    .system-title-actions {
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 620px) {
+    .system-info-row,
+    .system-update-inline-title {
+        grid-template-columns: 78px minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .system-ip-chip {
+        grid-template-columns: 68px minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .system-update-file,
+    .system-update-warning,
+    .system-update-status {
+        margin-left: 88px;
+    }
+
+    .system-title-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .system-title-actions button {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .system-update-btn {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 420px) {
+    .system-info-row,
+    .system-update-inline-title {
+        grid-template-columns: 1fr;
+        gap: 5px;
+    }
+
+    .system-update-file,
+    .system-update-warning,
+    .system-update-status {
+        margin-left: 0;
+    }
+}
+
+.system-title-actions .system-update-btn {
+    width: auto;
+}
+
+@media (max-width: 620px) {
+    .system-title-actions .system-update-btn {
+        width: 100%;
+    }
+}
+
+
+/* System update diagnostics */
+.system-update-log-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.system-update-log-actions span {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.system-update-log-btn {
+  flex: 0 0 auto;
+}
+
+.system-update-log-panel {
+  width: 100%;
+  max-height: 360px;
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.58);
+  color: #dbeafe;
+  font: 12px/1.55 Consolas, "Cascadia Mono", monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+body[data-theme="light"] .system-update-log-panel {
+  background: rgba(248, 250, 252, 0.78);
+  color: #0f172a;
+  border-color: rgba(100, 116, 139, 0.24);
+}
+
+
+/* 2026-07-14: collapsible advanced settings, screen ordering, shared multiline input */
+.list-title-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex: 0 0 auto;
+}
+
+.advanced-settings-grid[hidden] {
+    display: none !important;
+}
+
+#toggleAdvancedSettingsBtn[aria-pressed="true"] {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+    background: color-mix(in srgb, var(--accent) 13%, var(--ghost-bg));
+}
+
+/* The screen is a standalone full-width panel after the optional advanced grid. */
+.shell > .screen-monitor-panel {
+    width: 100%;
+    margin-top: 20px;
+    box-sizing: border-box;
+}
+
+.screen-control-row {
+    grid-template-columns: minmax(0, 1fr) 116px;
+    align-items: stretch;
+}
+
+.screen-control-row textarea,
+.screen-control-row button {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+#remoteTextInput.remote-shared-text {
+    min-height: 104px;
+    resize: vertical;
+    white-space: pre-wrap;
+}
+
+.remote-key-shortcuts {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.remote-key-shortcuts button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    height: 42px;
+    padding: 0 8px;
+    line-height: 1.15;
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+.remote-clipboard-panel {
+    margin-top: 10px;
+}
+
+@media (max-width: 900px) {
+    .remote-key-shortcuts {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 760px) {
+    .list-title-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .list-title-actions button {
+        width: 100%;
+    }
+
+    .shell > .screen-monitor-panel {
+        margin-top: 16px;
+    }
+
+    .screen-control-row {
+        grid-template-columns: 1fr;
+    }
+
+    #remoteTextInput,
+    #sendRemoteTextBtn {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 560px) {
+    .remote-key-shortcuts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .remote-key-shortcuts button {
+        min-height: 44px;
+        height: 44px;
+        white-space: normal;
+    }
+}
+
+
+/* Client-only WebRTC connection switch. */
+.screen-connection-btn {
+  min-width: 92px;
+}
+
+.screen-connection-btn[data-mode="disconnect"] {
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+.screen-connection-btn[data-mode="reconnect"] {
+  border-color: rgba(74, 222, 128, 0.42);
+}
+
+
+/* 2026-07-15: remote server text-file editor */
+.online-editor-panel {
+    margin-top: 20px;
+}
+
+.online-editor-title {
+    align-items: flex-start;
+}
+
+.online-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.online-editor-actions button {
+    min-width: 96px;
+}
+
+.online-editor-current {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 16px 0 12px;
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: color-mix(in srgb, var(--field) 82%, transparent);
+}
+
+.online-editor-current-file {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+}
+
+.online-editor-current-file strong {
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.online-editor-current-file code {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.online-editor-dirty {
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    border: 1px solid color-mix(in srgb, #f59e0b 46%, var(--line));
+    border-radius: 999px;
+    color: #fbbf24;
+    background: color-mix(in srgb, #f59e0b 12%, transparent);
+    font-size: 12px;
+    font-weight: 760;
+}
+
+body[data-theme="light"] .online-editor-dirty {
+    color: #a16207;
+}
+
+.online-editor-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 0.28fr) minmax(0, 1fr);
+    gap: 14px;
+    min-height: 540px;
+}
+
+.online-editor-recent,
+.online-editor-workspace {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 17px;
+    background: color-mix(in srgb, var(--field) 74%, transparent);
+    overflow: hidden;
+}
+
+.online-editor-recent {
+    display: flex;
+    flex-direction: column;
+}
+
+.online-editor-recent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 14px;
+    border-bottom: 1px solid var(--line);
+}
+
+.online-editor-recent-head > div {
+    display: grid;
+    gap: 2px;
+}
+
+.online-editor-recent-head strong {
+    font-size: 14px;
+}
+
+.online-editor-recent-head span {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.online-editor-clear-recent {
+    min-height: 34px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+.online-editor-recent-list {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-height: 0;
+    padding: 10px;
+    overflow: auto;
+}
+
+.online-editor-recent-list.empty {
+    place-content: center;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+.online-editor-recent-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 34px;
+    align-items: center;
+    gap: 8px;
+    min-height: 78px;
+    padding: 11px 10px 11px 13px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--ghost-bg) 78%, transparent);
+    cursor: pointer;
+    transition: transform .16s var(--ease), border-color .16s var(--ease), background .16s var(--ease);
+}
+
+.online-editor-recent-card:hover,
+.online-editor-recent-card:focus-visible {
+    transform: translateY(-1px);
+    border-color: var(--line-strong);
+    background: color-mix(in srgb, var(--accent) 9%, var(--ghost-bg));
+    outline: none;
+}
+
+.online-editor-recent-card > div {
+    display: grid;
+    min-width: 0;
+    gap: 7px;
+}
+
+.online-editor-recent-card strong {
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.online-editor-recent-card span {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 11px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.online-editor-recent-remove {
+    width: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 10px;
+    font-size: 19px;
+    line-height: 1;
+}
+
+.online-editor-workspace {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+}
+
+#onlineEditorText {
+    width: 100%;
+    min-width: 0;
+    min-height: 500px;
+    margin: 0;
+    padding: 18px 20px;
+    resize: vertical;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    color: var(--text);
+    background: transparent;
+    font: 14px/1.65 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
+    tab-size: 4;
+    white-space: pre;
+    overflow: auto;
+}
+
+#onlineEditorText:focus {
+    background: color-mix(in srgb, var(--field-focus) 48%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+#onlineEditorText::placeholder {
+    color: var(--soft);
+}
+
+.online-editor-statusbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    padding: 9px 13px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.online-editor-statusbar > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.online-editor-statusbar > div {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 12px;
+}
+
+.remote-file-dialog {
+    width: min(620px, calc(100% - 28px));
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 22px;
+    color: var(--text);
+    background: linear-gradient(135deg, var(--glass-a), var(--glass-b));
+    box-shadow: 0 30px 100px rgba(0, 0, 0, .55);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+
+.remote-file-dialog::backdrop {
+    background: rgba(2, 6, 23, .62);
+}
+
+.remote-file-dialog form {
+    display: grid;
+    gap: 18px;
+    padding: 22px;
+}
+
+.remote-file-dialog-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+}
+
+.remote-file-dialog-head h3 {
+    margin: 0 0 6px;
+    font-size: 20px;
+}
+
+.remote-file-dialog-head p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.remote-file-dialog-close {
+    width: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: 12px;
+    font-size: 23px;
+    line-height: 1;
+}
+
+.remote-file-dialog label {
+    display: grid;
+    gap: 8px;
+}
+
+.remote-file-dialog label span {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.remote-file-dialog-message {
+    min-height: 20px;
+    color: #fca5a5;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.remote-file-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.remote-file-dialog-actions button {
+    min-width: 94px;
+}
+
+@media (max-width: 900px) {
+    .online-editor-title {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+
+    .online-editor-actions {
+        justify-content: flex-start;
+    }
+
+    .online-editor-layout {
+        grid-template-columns: 1fr;
+        min-height: 0;
+    }
+
+    .online-editor-recent-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-height: 260px;
+    }
+}
+
+@media (max-width: 620px) {
+    .online-editor-panel {
+        margin-top: 16px;
+    }
+
+    .online-editor-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .online-editor-actions button {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .online-editor-current {
+        align-items: flex-start;
+    }
+
+    .online-editor-recent-list {
+        grid-template-columns: 1fr;
+        max-height: 250px;
+    }
+
+    #onlineEditorText {
+        min-height: 420px;
+        padding: 15px;
+        font-size: 13px;
+    }
+
+    .online-editor-statusbar {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+
+    .online-editor-statusbar > span {
+        white-space: normal;
+    }
+
+    .online-editor-statusbar > div {
+        flex-wrap: wrap;
+        gap: 8px 12px;
+    }
+
+    .remote-file-dialog form {
+        padding: 18px;
     }
 }

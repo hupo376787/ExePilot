@@ -1,4 +1,8 @@
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
+aiortc==1.14.0
+numpy>=1.26.0
 Pillow>=10.4.0
 mss>=9.0.0
+python-multipart>=0.0.9
+PyAudioWPatch

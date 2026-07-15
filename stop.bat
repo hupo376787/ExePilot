@@ -24,7 +24,7 @@ set "EXIT_CODE=%ERRORLEVEL%"
 if not "%EXIT_CODE%"=="0" (
     echo.
     echo ExePilot may still be running. Check the PID shown above.
-    pause
+    if not defined EXEPILOT_NONINTERACTIVE pause
     exit /b %EXIT_CODE%
 )
 

@@ -11,7 +11,7 @@ if not exist ".venv\Scripts\python.exe" (
     echo [ERROR] Cannot find .venv\Scripts\python.exe
     echo Please run 1-install_deps.bat first.
     echo.
-    pause
+    if not defined EXEPILOT_NONINTERACTIVE pause
     exit /b 1
 )
 
@@ -26,7 +26,7 @@ if defined PORT_PID (
     echo ExePilot is probably already running in the background.
     echo To restart it, use 2-install_task_admin.bat or stop the existing ExePilot process first.
     echo.
-    pause
+    if not defined EXEPILOT_NONINTERACTIVE pause
     exit /b 0
 )
 
@@ -39,5 +39,5 @@ echo.
 echo ExePilot exited. Exit code: %EXIT_CODE%
 echo Check exepilot_startup.log for details.
 echo.
-pause
+if not defined EXEPILOT_NONINTERACTIVE pause
 exit /b %EXIT_CODE%
